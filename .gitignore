@@ -1,5 +1,12 @@
-node_modules/
-.build/
+.venv/
+.local/
+__pycache__/
+*.pyc
+*.session*
 .DS_Store
-
-dist/
+.env
+.env.*
+!.env.example
+*.log
+*.pem
+*.key

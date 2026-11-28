@@ -1,0 +1,4 @@
+Telethon>=1.42,<2
+aiohttp>=3.10,<4
+python-socks[asyncio]>=2.5,<3
+qrcode[pil]>=7.4,<9
