@@ -1,5 +1,7 @@
 # 脱离本机运行：VPS 部署
 
+**Altare Sandbox / Debian 12 请优先使用 [专用一键安装器](DEBIAN12.md)**。下文 Docker 方案仅适用于允许 Docker 的 VM；Altare Sandbox 不支持 Docker 或 systemd。
+
 目前只有部署包与本机验证，尚未连接或部署任何 VPS。完成本页迁移并通过外网播放验收后，电脑才可以关闭。Rex 模块不保存 Telegram 登录凭据；VPS 服务使用独立私有目录保存会话，按需转发视频。
 
 ## 接入前需要的信息
