@@ -45,3 +45,9 @@ Compose 的镜像标签为 `rex-telegram:0.3.0`。反向代理通过同一 Docke
 检查 `docker compose ps`、`http://127.0.0.1:8766/healthz` 和域名 HTTPS。无令牌访问目录应返回 401；携带原访问令牌应能读取 41 个 UP 主系列。检查 514 源视频、513 展示分集及旧详情 ID，播放和拖动新旧样本，最后关闭本机电脑再验证。
 
 源码及运行镜像属于公开部署材料；迁移包的密钥、Telegram 授权和访问令牌始终保持私有。不要让本机与 VPS 同时运行同一个 Telegram 会话。
+
+## 已有 Nginx Proxy Manager
+
+`scripts/configure-existing-proxy.py` 使用 NPM 官方支持的 `/data/nginx/custom/http.conf` 入口，新增独立 Rex 配置，不编辑其他域名或 NPM 数据库。每次变更先备份；执行 `nginx -t` 通过才重载，验证失败则恢复文件。HTTP 阶段用于 Certbot webroot 验证，TLS 阶段引用专用证书，并建立每日 systemd 续期检查。
+
+这个入口由配置文件管理，不会作为 Proxy Host 出现在 NPM 网页列表中。维护时查看 `nginx/custom/rex/` 和 `rex-telegram-cert-renew.timer`，不要再为同一域名创建重复的网页 Proxy Host。参考 [NPM 自定义配置说明](https://nginxproxymanager.com/advanced-config/#custom-nginx-configurations)。
