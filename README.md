@@ -4,6 +4,8 @@
 
 > 当前版本：**0.3.0 / 分集整理版**。已整理 514 个源视频、513 个展示分集、41 位 UP 主系列，保留全部源 ID。缺封面暂时留空；版本入口仍需 Rex 真机验收。VPS 部署包已提供，尚未实际部署。
 
+**已有 Docker 的 VPS（包括 Ubuntu / 甲骨文）：[GitHub 中转部署](docs/GITHUB_RELAY.md)**，可复用现有反向代理。
+
 **Debian 12 / Altare 用户：[一键安装与环境部署](docs/DEBIAN12.md)**（无需 Docker，兼容 Sandbox）。
 
 第三步的分集、版本、字幕及待核对规则见 [整理说明](docs/ORGANIZATION.md)；关闭电脑后使用的部署流程见 [VPS 部署](docs/VPS.md)。
