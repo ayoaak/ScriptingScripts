@@ -2,7 +2,7 @@
 
 **Altare Sandbox / Debian 12 请优先使用 [专用一键安装器](DEBIAN12.md)**。下文 Docker 方案仅适用于允许 Docker 的 VM；Altare Sandbox 不支持 Docker 或 systemd。
 
-目前只有部署包与本机验证，尚未连接或部署任何 VPS。完成本页迁移并通过外网播放验收后，电脑才可以关闭。Rex 模块不保存 Telegram 登录凭据；VPS 服务使用独立私有目录保存会话，按需转发视频。
+已在 Ubuntu 24.04 ARM64 VPS 完成部署，通过已有反向代理提供 HTTPS，并验证完整目录及真实媒体 Range 响应。已有代理的环境优先参考 [GitHub 中转部署](GITHUB_RELAY.md)；下文为独立 Caddy 部署模板。完成迁移并通过外网验收后，电脑可以关闭。Rex 模块不保存 Telegram 登录凭据；VPS 服务使用独立私有目录保存会话，按需转发视频。
 
 ## 接入前需要的信息
 
@@ -46,4 +46,4 @@ curl --fail https://你的域名/healthz
 
 升级：备份数据，拉取 `Rex` 分支，再运行 `docker compose -f deploy/compose.yaml up -d --build`。回退时停服务、恢复匹配版本的数据库备份和代码。备份包含完整 Telegram 账号授权，按私钥级别保管。不要运行 `down -v` 删除 Caddy 证书卷；不要删除 `deploy/data/`。
 
-本次已验证 Docker 镜像构建和无授权时无交互失败行为；实际 VPS 网络、证书签发与 Rex 真机访问须在接入服务器后验收。
+Docker 镜像构建、无授权时无交互退出、实际 VPS 的 HTTPS 与 Range、容器重启、证书签发和续期演练已验证。独立 Caddy 模板部署到另一台机器时仍需重新验收，Rex 客户端最终表现需设备确认。
