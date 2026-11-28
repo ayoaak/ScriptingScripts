@@ -55,6 +55,13 @@ def score_candidate(episode, candidate, allowed_uids):
     if len(a)<4 or len(b)<4:return None
     marker_a,marker_b=part_marker(episode['title']),part_marker(title)
     if marker_a and marker_b and marker_a!=marker_b:return None
+    # Repeated series templates must not hide a different subject or episode.
+    subject=lambda value:re.findall(r'(?:一个视频看懂|一口气看懂)(.+?)(?:的一生|的一辈子)',value)
+    subjects_a,subjects_b=subject(episode['title']),subject(title)
+    if subjects_a and subjects_b and normalize(subjects_a[-1])!=normalize(subjects_b[-1]):return None
+    number=lambda value:re.findall(r'(?:第\s*(\d+)\s*[集期篇部]|(?:历史调研室|话饼|党史当中的内部问题)\s*(\d+))',value)
+    nums_a,nums_b=number(episode['title']),number(title)
+    if nums_a and nums_b and nums_a[-1]!=nums_b[-1]:return None
     similarity=SequenceMatcher(None,a,b).ratio()
     if (a in b or b in a) and min(len(a),len(b))/max(len(a),len(b))>=0.45:
         similarity=max(similarity,0.92)
@@ -142,7 +149,7 @@ def save_result(catalog,eid,status,keyword,match=None,candidates=None,error=None
             ','.join(row),','.join('?' for _ in row),','.join(k+'=excluded.'+k for k in row if k!='episode_id')),list(row.values()))
 
 
-async def supplement(catalog,private,limit=0,delay=2,retry=False):
+async def supplement(catalog,private,limit=0,delay=2,retry=False,cached_candidates=False):
     headers={'User-Agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
              'Referer':'https://search.bilibili.com/'}
     rows=catalog.db.execute('''SELECT e.*,m.duration,b.status,b.checked_at FROM episodes e
@@ -150,11 +157,17 @@ async def supplement(catalog,private,limit=0,delay=2,retry=False):
         LEFT JOIN bili_matches b ON b.episode_id=e.id WHERE e.cover_message_id IS NULL
         ORDER BY e.message_id DESC''').fetchall()
     processed=matched=0
+    pool={}
+    if cached_candidates:
+        for cache in catalog.db.execute('SELECT result_json FROM bili_search_cache'):
+            for value in json.loads(cache[0]):
+                if value.get('bvid') and value.get('mid'):
+                    pool[value['bvid']]=value
     async with ClientSession(headers=headers,timeout=ClientTimeout(total=20)) as http:
         api=PublicBili(http,delay)
         for episode in rows:
             if episode['status']=='matched':continue
-            if not retry and episode['status'] and episode['status'] not in ('blocked','error'):
+            if not retry and not cached_candidates and episode['status'] and episode['status'] not in ('blocked','error'):
                 continue
             if limit and processed>=limit:break
             authors=catalog.db.execute('''SELECT c.* FROM creators c JOIN episode_creators ec
@@ -165,12 +178,14 @@ async def supplement(catalog,private,limit=0,delay=2,retry=False):
                 continue
             author=authors[0]['bili_name'] or authors[0]['name']
             keywords=search_keywords(episode['title'],author)
+            if cached_candidates:keywords=['cached_verified_author_candidates']
             keyword=keywords[0]
             try:
                 candidates=[];results=[];used_queries=[]
                 for keyword in keywords:
                     cached=catalog.db.execute('SELECT result_json FROM bili_search_cache WHERE keyword=?',(keyword,)).fetchone()
-                    if cached:batch=json.loads(cached['result_json'])
+                    if cached_candidates:batch=[v for v in pool.values() if str(v.get('mid')) in uids]
+                    elif cached:batch=json.loads(cached['result_json'])
                     else:
                         batch=await api.search(keyword)
                         with catalog.db:catalog.db.execute('INSERT OR REPLACE INTO bili_search_cache VALUES(?,?,?)',(keyword,now(),json.dumps(batch,ensure_ascii=False)))
@@ -185,6 +200,7 @@ async def supplement(catalog,private,limit=0,delay=2,retry=False):
                           'search_results':[{'bvid':v.get('bvid'),'mid':v.get('mid'),'title':clean_title(v.get('title')),'duration':v.get('duration')} for v in results],
                           'qualified_candidates':candidates}
                 if not candidates:
+                    if cached_candidates:continue
                     save_result(catalog,episode['id'],'no_confident_match',keyword,candidates=evidence)
                 elif len(candidates)>1 and candidates[0]['score']-candidates[1]['score']<0.06:
                     save_result(catalog,episode['id'],'ambiguous',keyword,candidates=evidence)
@@ -235,7 +251,8 @@ if __name__=='__main__':
     parser.add_argument('--limit',type=int,default=0)
     parser.add_argument('--delay',type=float,default=2)
     parser.add_argument('--retry',action='store_true')
+    parser.add_argument('--cached-candidates',action='store_true',help='跨查询复核缓存中的同作者候选，不新增搜索请求')
     args=parser.parse_args()
     catalog=Catalog(PRIVATE/'catalog.sqlite3')
-    try:print(json.dumps(asyncio.run(supplement(catalog,PRIVATE,args.limit,max(2,args.delay),args.retry)),ensure_ascii=False))
+    try:print(json.dumps(asyncio.run(supplement(catalog,PRIVATE,args.limit,max(2,args.delay),args.retry,args.cached_candidates)),ensure_ascii=False))
     finally:catalog.close()

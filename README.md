@@ -106,7 +106,7 @@ bash scripts/run-local.sh qr
 | 真机 | 用户已确认原样本中 3 条播放成功；新版系列和图片布局待复核 |
 | 持续维护 | 启动时增量补齐与近期编辑刷新；尚无常驻自动同步和完整删除对账 |
 
-本次全量快照（2026-11-28）：视频频道 562 条消息、514 个视频；封面频道 354 条消息。41 位作者头像均已核实；1 个视频没有可归属的 UP 主标签，保留为未归类。`lihaiCloud` 已明确匹配 85 张分集横图，B站补全数量随本机任务变化，见 `/api/sync/status`。
+本次全量快照（2026-11-28）：视频频道 562 条消息、514 个视频；封面频道 354 条消息。41 位作者头像均已核实；1 个视频没有可归属的 UP 主标签，保留为未归类。`lihaiCloud` 已明确匹配 85 张分集横图，本轮 B站补全 28 集，总计 113 集有已核验封面，401 集仍缺；状态快照见 [覆盖记录](docs/coverage-snapshot.json)，实时数量见 `/api/sync/status`。
 
 ### 补齐 B站分集封面
 
@@ -123,6 +123,8 @@ bash scripts/run-local.sh qr
 .venv/bin/python -u -B bili_artwork.py --limit 10
 # 对未确认记录重新检查（仍复用查询缓存）
 .venv/bin/python -u -B bili_artwork.py --retry
+# 跨查询复核已有候选，不新增搜索请求
+.venv/bin/python -u -B bili_artwork.py --cached-candidates
 ```
 
 正常 API 请求间隔不低于 2 秒；遇到访问限制保存进度并停止，不轮换网络、不自动处理验证码。没有公开候选、原作已删除、公开预览时长不符或候选有歧义时保留空封面。检查详情见 [封面与匹配规则](docs/CATALOG.md)。

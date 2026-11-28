@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-28",
+  "timezone": "Asia/Shanghai",
+  "history_complete": true,
+  "channels": [
+    {
+      "username": "lihaibili",
+      "messages": 562,
+      "videos": 514,
+      "earliest": "2022-09-09T17:33:50+00:00",
+      "latest": "2026-11-27T06:49:18+00:00",
+      "complete": 1
+    },
+    {
+      "username": "lihaicloud",
+      "messages": 354,
+      "videos": 1,
+      "earliest": "2023-04-02T04:46:18+00:00",
+      "latest": "2026-11-27T06:32:27+00:00",
+      "complete": 1
+    }
+  ],
+  "episodes": 514,
+  "creators": 41,
+  "creator_avatars": 41,
+  "unclassified_videos": 1,
+  "telegram_episode_covers": 85,
+  "bilibili_episode_covers": 28,
+  "total_episode_covers": 113,
+  "missing_episode_covers": 401,
+  "bilibili_search_statuses": {
+    "matched": 28,
+    "no_confident_match": 400,
+    "no_verified_creator": 1
+  },
+  "python_tests_passed": 16,
+  "widget_routing_test_passed": true,
+  "sqlite_integrity": "ok",
+  "sqlite_foreign_key_errors": 0,
+  "rex_user_confirmed_sample_playback": 3,
+  "rex_new_series_layout_verified": false
+}
