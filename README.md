@@ -1,14 +1,14 @@
 # Rex · Telegram 频道模块
 
-本仓库的 **`Rex` 分支专门维护 Rex 模块及配套本机服务**。目前提供 Telegram 频道读取和播放验证工具，默认频道为 `lihaibili`。
+本仓库的 **`Rex` 分支专门维护 Rex 模块及配套本机服务**。默认将 `lihaibili` 的完整可访问历史整理为 UP 主系列，并从 `lihaiCloud` 与 B站补充分集封面。
 
-> 当前版本：**0.1.1 / 第一阶段验证版**。已验证频道读取和服务端视频流；尚未完成全频道历史同步、按 UP 主完整选集及 Rex 真机播放验收。安装此模块不会自动获得完整片库。
+> 当前版本：**0.2.0 / 完整历史目录版**。已完成双频道历史元数据入库、41 位 UP 主系列和真实头像；原样本已有用户确认播放成功。新版系列页面仍需 Rex 真机验收，缺封面不会用不确定图片强行补齐。
 
 ## 一键添加到 Rex
 
 [![添加到 Rex](https://img.shields.io/badge/Rex-%E4%B8%80%E9%94%AE%E6%B7%BB%E5%8A%A0-276749)](https://rexnow.tv/widget?url=https%3A%2F%2Fraw.githubusercontent.com%2Fayoaak%2FScriptingScripts%2FRex%2Frex-telegram-probe.js)
 
-**[点击一键添加 Telegram 播放验证模块](https://rexnow.tv/widget?url=https%3A%2F%2Fraw.githubusercontent.com%2Fayoaak%2FScriptingScripts%2FRex%2Frex-telegram-probe.js)**
+**[点击一键添加 LIHAI · UP 主系列模块](https://rexnow.tv/widget?url=https%3A%2F%2Fraw.githubusercontent.com%2Fayoaak%2FScriptingScripts%2FRex%2Frex-telegram-probe.js)**
 
 请在安装了 Rex 的设备上打开链接。如浏览器未自动唤起，点击官方页面的「在 Rex 中打开」。此链接只负责添加模块，不会替你登录 Telegram、启动电脑服务或填入私人令牌。
 
@@ -56,7 +56,7 @@ bash scripts/run-local.sh qr
 
 输入 API ID、API Hash 和可选的 SOCKS 代理后，用手机 Telegram 打开 **设置 → 设备 → 连接桌面设备**，扫描本机弹窗中的二维码并确认。若启用两步验证，继续在本机弹窗中输入密码。二维码按服务器有效期刷新，不要保存或转发二维码。
 
-已登录的本机会话会复用。读取完成后显示「验证服务已启动」，保持程序运行，电脑不要休眠。
+已登录的本机会话会复用。首次启动会分页读取两个频道的全部可访问历史并核对作者资料；进度即时写入 SQLite，可中断后恢复。完成后显示「验证服务已启动」，保持程序运行，电脑不要休眠。后续启动补齐新增消息并刷新近期编辑。
 
 其他启动入口：
 
@@ -84,7 +84,7 @@ bash scripts/run-local.sh qr
 
 ### 4. 验证播放
 
-打开模块中的「新旧视频样本」，依次验证：
+打开模块中的「UP 主系列」或「最近更新」，依次验证：
 
 1. 早期视频和最新视频都能开始播放。
 2. 拖动到第 10 分钟或其他中间位置后能够继续播放。
@@ -95,24 +95,44 @@ bash scripts/run-local.sh qr
 
 | 能力 | 当前状态 |
 | --- | --- |
-| 用户会话读取频道 | 已实测 |
-| 置顶“必看”索引 | 已读到消息 [16](https://t.me/lihaibili/16) |
-| UP 主名单 | 本次索引确认 41 位，排除 `B站付费`、`B站下架` |
-| 新旧视频样本 | 最新 3 条 + 最早 3 条视频，去重后最多 6 条 |
-| HTTP 视频网关 | 支持 HEAD、单区间 Range、206；仅开放本次样本 |
-| 服务端实际检查 | 6 条样本共 18 次头 / 中 / 尾读取通过；早期和最新样本识别为 1080p H.264/AAC，并执行第 600 秒解码检查 |
-| Rex 真机播放 | 待验收，不以服务端结果代替真机测试 |
-| 全历史、全库搜索、UP 主完整选集 | 下一阶段，当前未实现 |
-| RSS 输出 | 后续可选出口，当前没有 RSS 路由 |
+| 完整历史数据库 | 双频道分页到可访问起点，原始消息、实体链接、媒体属性、回复和分组关系入 SQLite |
+| 断点恢复 | 每页消息与游标同事务提交；失败保留进度，不靠 ID 连续性判断漏采 |
+| UP 主系列 | 置顶消息 16 索引，41 位；`B站付费` / `B站下架` 为属性 |
+| 系列封面 / 参演人员 | B站真实头像，缓存为方形；参演人员采用已核实的 B站名称和同一头像 |
+| 分集封面 | 优先 `lihaiCloud` 实际横图；缺失时可运行 B站搜索补全 |
+| B站补全校验 | 作者 UID、标题及分集标记、时长联合判断；近似时长不足以单独确认 |
+| 浏览 | UP 主目录、完整选集、最近更新、全库标题 / 作者搜索，每页 30 项 |
+| 播放 | HTTP HEAD、Range、206；视频按需读取，不全量落盘 |
+| 真机 | 用户已确认原样本中 3 条播放成功；新版系列和图片布局待复核 |
+| 持续维护 | 启动时增量补齐与近期编辑刷新；尚无常驻自动同步和完整删除对账 |
 
-上述实测记录对应 2026-11-28，频道内容和索引可能继续变化；不保证所有视频都采用相同编码。
+本次全量快照（2026-11-28）：视频频道 562 条消息、514 个视频；封面频道 354 条消息。41 位作者头像均已核实；1 个视频没有可归属的 UP 主标签，保留为未归类。`lihaiCloud` 已明确匹配 85 张分集横图，B站补全数量随本机任务变化，见 `/api/sync/status`。
+
+### 补齐 B站分集封面
+
+完成全历史入库后执行：
+
+```bash
+.venv/bin/python -u -B bili_artwork.py
+```
+
+可与本机服务同时运行，已确认封面会即时生效。按作者、标题与时长验证，保存 BV 号、UID、时长差与候选证据，图片缓存到 `.local/artwork/bilibili/`。原频道封面始终优先。
+
+```bash
+# 只检查最多 10 条
+.venv/bin/python -u -B bili_artwork.py --limit 10
+# 对未确认记录重新检查（仍复用查询缓存）
+.venv/bin/python -u -B bili_artwork.py --retry
+```
+
+正常 API 请求间隔不低于 2 秒；遇到访问限制保存进度并停止，不轮换网络、不自动处理验证码。没有公开候选、原作已删除、公开预览时长不符或候选有歧义时保留空封面。检查详情见 [封面与匹配规则](docs/CATALOG.md)。
 
 ## 工作方式
 
 ```text
-Telegram 用户会话 → 只读置顶和新旧视频样本 → 本机 HTTP 服务
-                                               ↓
-                      Rex 模块 ← 列表 / 详情 / 带鉴权的媒体流
+Telegram 用户会话 → 双频道原始消息 → SQLite → UP 主系列 / 搜索 / 最近更新
+                                         ↑                  ↓
+                      B站作者资料与封面补全            Rex 模块与媒体流
 ```
 
 模块本身不包含 Telegram 账号，不在 Rex 内运行 MTProto 客户端。服务端按需分段读取媒体，不预先下载完整视频；流量仍经过运行服务的电脑。
@@ -123,22 +143,26 @@ API 与媒体请求均需本机访问令牌。列表返回 `频道ID:消息ID` �
 
 ```text
 rex-telegram-probe.js          Rex 可导入脚本
-telegram_probe.py             登录、只读采集、媒体网关
+telegram_probe.py             登录、HTTP 服务、媒体网关
+catalog.py                    全历史入库、作者归集、原频道封面匹配
+bili_artwork.py               B站分集封面补全
+creator-profiles.json          已核实的公开作者 UID 与名称
 local-dialog.swift            macOS 本机输入 / 扫码窗口
 dialog-Info.plist             本机窗口应用信息
 scripts/                      安装与启动脚本
 requirements.txt              依赖兼容范围
 requirements.lock.txt         本次验证使用的精确依赖版本
-test_probe.py                 离线 HTTP / Range / 二维码生命周期检查
+test_*.py / test_widget.cjs    数据库、匹配、HTTP、登录和 Rex 路由测试
 docs/                         安装、架构、排错、验证与开发文档
-.local/                       本机私有配置、账号会话、报告、编译产物（不提交）
+.local/                       本机私有配置、会话、数据库、图片、报告、编译产物（不提交）
 .venv/                        本机 Python 环境（不提交）
 ```
 
 ## 文档
 
 - [完整安装与命令行参数](docs/SETUP.md)
-- [目标架构与全历史实施计划](docs/ARCHITECTURE.md)
+- [架构与后续实施计划](docs/ARCHITECTURE.md)
+- [数据库、封面与匹配规则](docs/CATALOG.md)
 - [常见故障与处理](docs/TROUBLESHOOTING.md)
 - [第一阶段验证记录](docs/VALIDATION.md)
 - [Rex 模块开发参考](docs/REX_MODULE_DEVELOPMENT.md)
@@ -156,7 +180,8 @@ API 配置保存在 `.local/config.json`；登录会话保存在 `.local/telegra
 
 ```bash
 bash scripts/setup.sh
-.venv/bin/python -B -m unittest test_probe -v
+.venv/bin/python -B -m unittest test_probe test_catalog test_bili_artwork -v
+node test_widget.cjs
 node --check rex-telegram-probe.js
 ```
 

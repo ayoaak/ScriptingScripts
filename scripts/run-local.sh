@@ -6,7 +6,7 @@ if [[ ! -x .venv/bin/python ]] || ! .venv/bin/python -c 'import telethon, aiohtt
   bash scripts/setup.sh
 fi
 if [[ "$mode" == "cli" ]]; then
-  exec .venv/bin/python -B telegram_probe.py --serve --host 0.0.0.0
+  exec .venv/bin/python -B telegram_probe.py --catalog --serve --host 0.0.0.0
 fi
 if [[ "$(uname -s)" != "Darwin" ]]; then
   printf '原生弹窗仅支持 macOS；其他系统请使用 start-probe.command 或 Python 命令行。\n' >&2
@@ -21,7 +21,7 @@ if [[ ! -x .local/RexTelegramDialog.app/Contents/MacOS/dialog-helper || local-di
   swiftc -module-cache-path .local/swift-cache local-dialog.swift -o .local/RexTelegramDialog.app/Contents/MacOS/dialog-helper
 fi
 case "$mode" in
-  qr) exec .venv/bin/python -B telegram_probe.py --dialogs --qr --serve --host 0.0.0.0 ;;
-  dialogs) exec .venv/bin/python -B telegram_probe.py --dialogs --serve --host 0.0.0.0 ;;
+  qr) exec .venv/bin/python -B telegram_probe.py --catalog --dialogs --qr --serve --host 0.0.0.0 ;;
+  dialogs) exec .venv/bin/python -B telegram_probe.py --catalog --dialogs --serve --host 0.0.0.0 ;;
   *) printf '未知启动方式：%s\n' "$mode" >&2; exit 1 ;;
 esac

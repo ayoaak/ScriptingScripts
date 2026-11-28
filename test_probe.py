@@ -69,10 +69,12 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.headers['Content-Range'], 'bytes %s-%s/%s' % (start, end, size))
             self.assertEqual(await response.read(), self.telegram.data[start:end + 1])
             self.assertTrue(self.telegram.download.closed)
+        previous_download=self.telegram.download
         response = await self.http.head('/media/10?token=test-token')
         self.assertEqual(response.status, 200)
         self.assertEqual(response.content_length, size)
         self.assertEqual(await response.read(), b'')
+        self.assertIs(self.telegram.download,previous_download, 'HEAD must not create an uninitialized Telegram download iterator')
         response = await self.http.get('/media/10?token=test-token', headers={'Range': 'bytes=999999999-'})
         self.assertEqual(response.status, 416)
 

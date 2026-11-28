@@ -46,7 +46,7 @@ bash scripts/run-local.sh dialogs
 bash scripts/run-local.sh cli
 ```
 
-Linux 可使用此入口，但目前只完成 macOS 实测。Windows 可自行创建 Python 虚拟环境、安装依赖并运行 `python telegram_probe.py --serve --host 0.0.0.0`；`.command` 和 Swift 弹窗不适用，Windows 未实测。
+Linux 可使用终端入口，但目前只完成 macOS 实测。当前单实例保护使用 `fcntl`，Windows 暂不支持；原生 `.command` 和 Swift 弹窗仅适用 macOS。
 
 ## 代理
 
@@ -56,20 +56,24 @@ Linux 可使用此入口，但目前只完成 macOS 实测。Windows 可自行�
 
 ## 运行结果
 
-登录完成后工具只读置顶帖、索引候选、新旧消息和视频样本，不发送消息或自动加入频道。
+启动器默认启用完整目录模式：登录后读取两个频道的全部可访问历史、保存断点并整理 UP 主，不发送消息、不自动加入频道、不下载全部视频。
 
 | 本机文件 | 用途 |
 | --- | --- |
 | `.local/config.json` | API 配置、代理、本机访问令牌 |
 | `.local/telegram.session` | Telegram 用户会话 |
-| `.local/probe-report.json` | 置顶、索引候选、消息、视频样本 |
+| `.local/catalog.sqlite3` | 完整历史、UP 主、剧集及匹配证据 |
+| `.local/catalog-summary.json` | 最近一次汇总快照；实时统计见 API |
+| `.local/artwork/` | 作者头像、原频道横图与已核验 B站封面 |
+| `.local/artwork-review.json` | 导出时仍缺封面的待核对清单 |
+| `.local/probe-report.json` | 仅样本模式生成的旧版报告 |
 | `.local/rex-settings.json` | Rex 地址占位项与访问令牌 |
 | `.local/RexTelegramDialog.app/` | 本机编译的辅助弹窗 |
 | `.local/telegram-login.png` | 扫码期间临时图片，结束时移除 |
 
 历史开发检查生成的 `verified-index.json`、`playback-checks.json`、`media-probe-checks.json`、`decode-checks.json`、`phase1-verification.json` 是本机检查记录，普通启动不会自动生成这些附加文件。
 
-报告 `history_complete` 始终为 `false`，当前未进行全量同步。`creator_list_verified` 默认也为 `false`，候选标签需核对原文，不能把广告标签当成作者。
+完整目录的 `history_complete` 只有在两个频道都遍历到可访问起点后才为 true。单独运行旧样本模式时，样本报告仍保持 false；不要将两种报告混用。
 
 ## Rex 添加与配置
 
@@ -97,21 +101,23 @@ Finder 中可用「前往文件夹」打开项目的 `.local/` 查看配置；�
 | --- | --- |
 | `--channel` | `lihaibili`，目标频道用户名 |
 | `--serve` | 采集后启动 HTTP 服务，不传则采集后退出 |
+| `--catalog` | 双频道全历史入库与 UP 主目录，启动器默认启用 |
+| `--skip-profiles` | 复用已有作者图片，跳过本轮 B站资料查询 |
 | `--host` | Python 入口默认 `127.0.0.1`；启动器使用 `0.0.0.0` |
 | `--port` | `8766` |
 | `--dialogs` | macOS 原生窗口 |
 | `--qr` | 扫码授权，需二维码依赖和辅助应用，推荐配合 `--dialogs` |
 
-首次使用启动器完成登录后，可以只采集样本：
+首次使用启动器完成登录后，可以只更新完整数据库而不启动服务：
 
 ```bash
-.venv/bin/python -B telegram_probe.py
+.venv/bin/python -B telegram_probe.py --catalog
 ```
 
 只允许电脑自身访问：
 
 ```bash
-.venv/bin/python -B telegram_probe.py --serve --host 127.0.0.1
+.venv/bin/python -B telegram_probe.py --catalog --serve --host 127.0.0.1
 ```
 
 ## 更新与停止
@@ -128,3 +134,7 @@ bash scripts/setup.sh
 更新保留被忽略的 `.local/`、`.venv/`；不要运行 `git clean -fdx` 清理运行目录，它会删除账号会话。
 
 终端启动时按 Ctrl+C 停止，其他方式启动时结束对应 Python 进程。停止程序不撤销 Telegram 授权；撤销需在手机「设置 → 设备」中结束对应会话。
+
+## B站分集封面补全
+
+完成全量入库后，单独运行 `.venv/bin/python -u -B bili_artwork.py`。可以与服务并行，已确认结果立即生效；已确认的原频道封面优先。使用 `--limit 10` 限制本轮检查数，使用 `--retry` 重新检查未确认条目。规则和证据见 [CATALOG.md](CATALOG.md)。

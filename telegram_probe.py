@@ -23,6 +23,23 @@ EXCLUDED = {'B站付费', 'B站下架'}
 DIALOGS = False
 
 
+@contextlib.contextmanager
+def instance_lock():
+    """One owner per Telegram SQLite session and HTTP listening port."""
+    import fcntl
+    os.umask(0o077)
+    PRIVATE.mkdir(mode=0o700,exist_ok=True)
+    with (PRIVATE/'run.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError('已有本机服务正在运行。请先停止旧实例，避免账号会话锁定。')
+        try:
+            yield
+        finally:
+            fcntl.flock(lock,fcntl.LOCK_UN)
+
+
 def dialog(mode, prompt):
     helper = PRIVATE / 'RexTelegramDialog.app' / 'Contents' / 'MacOS' / 'dialog-helper'
     result = subprocess.run([str(helper), mode, prompt], check=True,
@@ -251,7 +268,7 @@ def parse_range(header, size):
     return start, end, True
 
 
-async def create_app(client, entity, report, token):
+async def create_app(client, entity, report, token, catalog=None):
     allowed = {m['message_id']: m for m in report['video_samples']}
 
     @web.middleware
@@ -262,6 +279,10 @@ async def create_app(client, entity, report, token):
         return await handler(request)
 
     app = web.Application(middlewares=[authorize])
+    downloads=asyncio.Semaphore(2)
+    if catalog is not None:
+        from catalog import install_routes
+        catalog_query, catalog_item = install_routes(app, catalog, client, PRIVATE, token)
 
     def item(request, row):
         # Public origin is supplied by the user in Rex; no Telegram credentials leave this service.
@@ -279,15 +300,22 @@ async def create_app(client, entity, report, token):
 
     async def detail(request):
         mid = int(request.match_info['mid'])
+        if catalog is not None:
+            row=catalog.db.execute(catalog_query+'WHERE e.channel_id=? AND e.message_id=?',
+                                   (str(entity.id),mid)).fetchone()
+            if not row:raise web.HTTPNotFound()
+            return web.json_response(catalog_item(request,row))
         if mid not in allowed:
             raise web.HTTPNotFound()
         return web.json_response(item(request, allowed[mid]))
 
     async def media(request):
         mid = int(request.match_info['mid'])
-        if mid not in allowed:
+        in_catalog=catalog is not None and catalog.db.execute(
+            'SELECT 1 FROM episodes WHERE channel_id=? AND message_id=?',(str(entity.id),mid)).fetchone()
+        if mid not in allowed and not in_catalog:
             raise web.HTTPNotFound()
-        async with app['downloads']:
+        async with downloads:
             message = await client.get_messages(entity, ids=mid)
             if not message or not message.document:
                 raise web.HTTPNotFound(text='视频已不可访问')
@@ -305,9 +333,10 @@ async def create_app(client, entity, report, token):
             aligned = (start // CHUNK) * CHUNK
             iterator = client.iter_download(message.media, offset=aligned,
                                            request_size=CHUNK,
-                                           limit=math.ceil((end - aligned + 1) / CHUNK))
+                                           limit=math.ceil((end - aligned + 1) / CHUNK)) if request.method!='HEAD' else None
             # Fetch the first chunk before committing HTTP headers, so connection errors
             # produce a proper error response rather than an apparently successful stream.
+            first=None
             try:
                 first = await iterator.__anext__() if request.method != 'HEAD' else None
                 await response.prepare(request)
@@ -326,13 +355,13 @@ async def create_app(client, entity, report, token):
                         except StopAsyncIteration:
                             raise ConnectionError('Telegram stream ended before requested range')
                 await response.write_eof()
-            except (ConnectionResetError, asyncio.CancelledError):
+            except ConnectionError:
                 pass
             finally:
-                await iterator.close()
+                if iterator is not None and (first is not None or hasattr(iterator,'_sender')):
+                    await iterator.close()
             return response
 
-    app['downloads'] = asyncio.Semaphore(2)
     app.router.add_get('/api/samples', samples)
     app.router.add_get('/api/detail/{mid:\\d+}', detail)
     app.router.add_get('/media/{mid:\\d+}', media)
@@ -349,17 +378,36 @@ async def main(args):
     client = TelegramClient(str(PRIVATE / 'telegram'), config['api_id'], config['api_hash'],
                             proxy=proxy_options(config.get('proxy')), timeout=15,
                             connection_retries=2, request_retries=2, flood_sleep_threshold=30)
+    catalog=None
     try:
         if args.qr:
             await login_qr(client)
         else:
             await login(client)
         if DIALOGS:
-            inform('登录成功。接下来只读频道置顶和新旧视频样本，完成后会再次提示。')
-        entity, report = await probe(client, args.channel)
+            inform('登录成功。接下来只读频道元数据，完成后会再次提示。')
+        if args.catalog:
+            from catalog import Catalog, sync_channel, BiliProfiles, VIDEO_CHANNEL, COVER_CHANNEL
+            if args.channel.lower()!=VIDEO_CHANNEL:
+                raise ValueError('完整目录当前针对 lihaibili 与 lihaiCloud，其他频道请使用样本模式。')
+            catalog=Catalog(PRIVATE/'catalog.sqlite3')
+            entity=await sync_channel(client,catalog,VIDEO_CHANNEL)
+            await sync_channel(client,catalog,COVER_CHANNEL)
+            catalog.derive()
+            catalog.export_review(PRIVATE)
+            save_json(PRIVATE/'catalog-summary.json',catalog.summary())
+            if not args.skip_profiles:
+                await BiliProfiles(catalog,PRIVATE).enrich()
+            save_json(PRIVATE/'catalog-summary.json',catalog.summary())
+            samples=catalog.db.execute('SELECT * FROM messages WHERE channel_id=? AND is_video=1 ORDER BY message_id',(str(entity.id),)).fetchall()
+            samples=list({r['message_id']:dict(r) for r in list(samples[:3])+list(samples[-3:])}.values())
+            report={'channel_id':str(entity.id),'video_samples':samples}
+            print(json.dumps(catalog.summary(),ensure_ascii=False),flush=True)
+        else:
+            entity, report = await probe(client, args.channel)
         if not args.serve:
             return
-        app = await create_app(client, entity, report, config['access_token'])
+        app = await create_app(client, entity, report, config['access_token'],catalog=catalog)
         runner = web.AppRunner(app, access_log=None)
         await runner.setup()
         try:
@@ -376,6 +424,7 @@ async def main(args):
             await runner.cleanup()
     finally:
         await client.disconnect()
+        if catalog is not None:catalog.close()
 
 
 if __name__ == '__main__':
@@ -384,10 +433,13 @@ if __name__ == '__main__':
     parser.add_argument('--serve', action='store_true')
     parser.add_argument('--dialogs', action='store_true', help='使用本机原生输入对话框')
     parser.add_argument('--qr', action='store_true', help='使用已登录 Telegram 客户端扫码授权')
+    parser.add_argument('--catalog', action='store_true', help='完整历史元数据入库并提供 UP 主系列')
+    parser.add_argument('--skip-profiles', action='store_true', help='复用已有头像资料，跳过本次 B站查询')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8766)
     try:
-        asyncio.run(main(parser.parse_args()))
+        with instance_lock():
+            asyncio.run(main(parser.parse_args()))
     except KeyboardInterrupt:
         print('\n已停止。')
     except Exception as exc:
