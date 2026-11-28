@@ -209,7 +209,10 @@ class Catalog:
                     continue
                 caption = row
                 if not row['text'].strip() and row['grouped_id']:
-                    caption = next((r for r in groups[row['grouped_id']] if set(json.loads(r['hashtags'])) & set(names)), row)
+                    candidates = [r for r in groups[row['grouped_id']] if set(json.loads(r['hashtags'])) & set(names)]
+                    author_sets = {tuple(sorted(set(json.loads(r['hashtags'])) & set(names))) for r in candidates}
+                    if len(author_sets) == 1:
+                        caption = candidates[0]
                 authors = [name for name in json.loads(caption['hashtags']) if name in name_ids]
                 title = title_of(caption['text'], authors, row['filename'])
                 eid = '%s:%s' % (video['id'], row['message_id'])
@@ -245,6 +248,8 @@ class Catalog:
                                     (json.dumps(dict(votes)),name))
         if covers:
             self.match_covers(video['id'], covers['id'], names)
+        from organization import rebuild
+        rebuild(self)
 
     def match_covers(self, video_cid, cover_cid, names):
         cover_rows = self.rows(cover_cid)
@@ -331,6 +336,8 @@ class Catalog:
             rows.append(item)
         from telegram_probe import save_json
         save_json(Path(private)/'artwork-review.json',{'checked_at':now(),'summary':self.summary(),'missing':rows})
+        from organization import snapshot
+        save_json(Path(private)/'organization-review.json',snapshot(self))
 
 
 async def sync_channel(client, catalog, username, progress=print):
@@ -446,13 +453,13 @@ class BiliProfiles:
 def install_routes(app,catalog,client,private,token):
     private=Path(private)
     art_locks=defaultdict(asyncio.Lock)
-    def base(request):return str(request.url.origin())
+    def base(request):return __import__('os').environ.get('REX_PUBLIC_BASE_URL','').rstrip('/') or str(request.url.origin())
     def protected(request,path):return base(request)+path+'?token='+token
     def people(request,c):
         value={'id':c['id'],'title':c['bili_name'] or c['name'],'role':'UP主'}
         if c['avatar_path']:value['avatar']=protected(request,'/art/avatar/'+c['id'])
         return value
-    def episode(request,row,number=None):
+    def episode(request,row,number=None,with_versions=True):
         authors=catalog.db.execute('SELECT c.* FROM creators c JOIN episode_creators ec ON ec.creator_id=c.id WHERE ec.episode_id=? ORDER BY c.position',(row['id'],)).fetchall()
         item={'id':row['id'],'type':'url','mediaType':'movie','title':row['title'],
               'description':row['text'],'duration':row['duration'],'releaseDate':row['date'][:10],
@@ -460,18 +467,37 @@ def install_routes(app,catalog,client,private,token):
               'videoUrl':protected(request,'/media/'+str(row['message_id'])),
               'peoples':[people(request,c) for c in authors]}
         if number is not None:item['episode']=number
+        properties=[r[0] for r in catalog.db.execute('SELECT property FROM episode_properties WHERE episode_id=?',(row['id'],))]
+        if properties:item['genreTitle']=' / '.join(properties)
+        subtitles=catalog.db.execute('''SELECT a.message_id,m.filename FROM attachments a JOIN messages m
+            ON m.channel_id=a.channel_id AND m.message_id=a.message_id
+            WHERE a.episode_id=? AND a.status='linked' ''',(row['id'],)).fetchall()
+        if subtitles:item['externalSubtitles']=[{'url':protected(request,'/subtitle/'+str(s['message_id'])),
+            'title':s['filename'],'language':'und','isDefault':False} for s in subtitles]
         if row['cover_message_id']:
             url=protected(request,'/art/cover/'+str(row['cover_message_id']))
             item.update(coverUrl=url,posterPath=url,backdropPath=url,coverRatio=16/9)
         elif row['bili_cover_path']:
             url=protected(request,'/art/bili/'+str(row['message_id']))
             item.update(coverUrl=url,posterPath=url,backdropPath=url,coverRatio=16/9)
+        if with_versions:
+            versions=catalog.db.execute(query+'''JOIN work_members wm ON wm.episode_id=e.id
+                WHERE wm.representative_id=(SELECT representative_id FROM work_members WHERE episode_id=?)
+                ORDER BY e.message_id''',(row['id'],)).fetchall()
+            if len(versions)>1:
+                item['relatedItems']=[]
+                for version in versions:
+                    variant=episode(request,version,with_versions=False)
+                    variant['subtitle']='%s×%s · %s'%(version['video_width'],version['video_height'],version['filename'] or '原视频')
+                    item['relatedItems'].append(variant)
+                item['description']+='\n\n播放版本及来源：'+', '.join(str(v['message_id']) for v in versions)
         return item
-    query='''SELECT e.*,m.text,m.date,m.duration,b.cover_path bili_cover_path FROM episodes e
+    query='''SELECT e.*,m.text,m.date,m.duration,m.filename,m.video_width,m.video_height,b.cover_path bili_cover_path FROM episodes e
         JOIN messages m ON m.channel_id=e.channel_id AND m.message_id=e.message_id
         LEFT JOIN bili_matches b ON b.episode_id=e.id AND b.status='matched' '''
     def creator_item(request,c,detail=False):
-        count=catalog.db.execute('SELECT COUNT(*) FROM episode_creators WHERE creator_id=?',(c['id'],)).fetchone()[0]
+        count=catalog.db.execute('''SELECT COUNT(DISTINCT wm.representative_id) FROM episode_creators ec
+            JOIN work_members wm ON wm.episode_id=ec.episode_id WHERE creator_id=?''',(c['id'],)).fetchone()[0]
         item={'id':'creator:'+c['id'],'type':'url','mediaType':'tv','title':c['name'],
               'subtitle':'%s 集'%count,'description':'UP主：'+(c['bili_name'] or c['name']),
               'link':protected(request,'/api/creators/'+c['id']), 'coverRatio':1,
@@ -480,7 +506,11 @@ def install_routes(app,catalog,client,private,token):
             image=protected(request,'/art/avatar/'+c['id'])
             item.update(posterPath=image,coverUrl=image,detailPoster=image)
         if detail:
-            rows=catalog.db.execute(query+'JOIN episode_creators ec ON ec.episode_id=e.id WHERE ec.creator_id=? ORDER BY m.date,e.message_id',(c['id'],)).fetchall()
+            rows=catalog.db.execute(query+'''JOIN episode_creators ec ON ec.episode_id=e.id
+                JOIN work_members wm ON wm.episode_id=e.id WHERE ec.creator_id=? AND wm.episode_id=wm.representative_id
+                ORDER BY m.date,e.message_id''',(c['id'],)).fetchall()
+            from organization import ordered
+            rows=ordered(rows)
             item['episodeItems']=[episode(request,r,i+1) for i,r in enumerate(rows)]
         return item
     def page(request):
@@ -500,18 +530,31 @@ def install_routes(app,catalog,client,private,token):
         if not c:raise web.HTTPNotFound()
         return web.json_response(creator_item(request,c,True))
     async def recent(request):
-        rows=catalog.db.execute(query+'ORDER BY m.date DESC,e.message_id DESC LIMIT 30 OFFSET ?',(page(request),)).fetchall()
+        rows=catalog.db.execute(query+'''JOIN work_members wm ON wm.episode_id=e.id
+            WHERE wm.episode_id=wm.representative_id ORDER BY m.date DESC,e.message_id DESC LIMIT 30 OFFSET ?''',(page(request),)).fetchall()
         return web.json_response([episode(request,r) for r in rows])
     async def search(request):
         keyword=request.query.get('keyword','').strip()
         if not keyword:return web.json_response([])
         pattern='%'+keyword.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
-        rows=catalog.db.execute(query+'''WHERE e.title LIKE ? ESCAPE '\\' OR EXISTS(
+        rows=catalog.db.execute(query+'''JOIN work_members wm ON wm.episode_id=e.id
+           WHERE wm.episode_id=wm.representative_id AND (e.title LIKE ? ESCAPE '\\' OR EXISTS(
            SELECT 1 FROM episode_creators ec JOIN creators c ON c.id=ec.creator_id
-           WHERE ec.episode_id=e.id AND (c.name LIKE ? ESCAPE '\\' OR c.bili_name LIKE ? ESCAPE '\\'))
+           WHERE ec.episode_id=e.id AND (c.name LIKE ? ESCAPE '\\' OR c.bili_name LIKE ? ESCAPE '\\')))
            ORDER BY m.date DESC,e.message_id DESC LIMIT 30 OFFSET ?''',(pattern,pattern,pattern,page(request))).fetchall()
         return web.json_response([episode(request,r) for r in rows])
     async def status(request):return web.json_response(catalog.summary())
+    async def organization(request):
+        from organization import snapshot
+        return web.json_response(snapshot(catalog))
+    async def subtitle(request):
+        row=catalog.db.execute("SELECT * FROM attachments WHERE message_id=? AND kind='subtitle' AND status='linked'",(int(request.match_info['mid']),)).fetchone()
+        if not row:raise web.HTTPNotFound()
+        message=await client.get_messages(VIDEO_CHANNEL,ids=row['message_id'])
+        if not message or not message.document:raise web.HTTPNotFound()
+        if message.document.size>10*1024*1024:raise web.HTTPRequestEntityTooLarge(max_size=10*1024*1024,actual_size=message.document.size)
+        raw=await client.download_media(message.document,file=bytes)
+        return web.Response(body=raw,content_type='application/octet-stream',headers={'Cache-Control':'private, max-age=3600'})
     async def avatar(request):
         row=catalog.db.execute('SELECT avatar_path FROM creators WHERE id=?',(request.match_info['cid'],)).fetchone()
         if not row or not row['avatar_path']:raise web.HTTPNotFound()
@@ -546,6 +589,8 @@ def install_routes(app,catalog,client,private,token):
     app.router.add_get('/api/recent',recent)
     app.router.add_get('/api/search',search)
     app.router.add_get('/api/sync/status',status)
+    app.router.add_get('/api/organization/review',organization)
+    app.router.add_get('/subtitle/{mid:\\d+}',subtitle)
     app.router.add_get('/art/avatar/{cid:[a-f0-9]+}',avatar)
     app.router.add_get('/art/bili/{mid:\\d+}',bili_cover)
     app.router.add_get('/art/cover/{mid:\\d+}',cover)

@@ -1,14 +1,14 @@
 var WidgetMetadata = {
   id: "com.ayoaak.rex.telegram-probe",
   title: "LIHAI · UP 主系列",
-  version: "0.2.0",
+  version: "0.3.0",
   author: "ayoaak",
   requiredVersion: "0.0.6",
-  description: "完整频道索引、UP 主系列、B站头像与源频道分集封面",
+  description: "完整频道索引、UP 主系列、分集版本整理及远程服务接入",
   contentType: "video",
   globalParams: [
-    { name: "baseUrl", title: "服务地址", type: "input", description: "例如 http://电脑局域网IP:8766" },
-    { name: "accessToken", title: "本机访问令牌", type: "input" }
+    { name: "baseUrl", title: "服务地址", type: "input", description: "局域网 http://电脑IP:8766，VPS https://你的域名" },
+    { name: "accessToken", title: "访问令牌", type: "input" }
   ],
   modules: [
     { id: "creators", title: "UP 主系列", type: "video", functionName: "loadCreators", cacheDuration: 300,
@@ -25,7 +25,7 @@ var WidgetMetadata = {
 async function requestCatalog(params, path, query) {
   var base = String(params.baseUrl || "").replace(/\/+$/, "");
   var token = String(params.accessToken || "");
-  if (!/^https?:\/\//.test(base) || !token) throw new Error("请配置服务地址和本机访问令牌");
+  if (!/^https?:\/\//.test(base) || !token) throw new Error("请配置服务地址和访问令牌");
   var response = await Widget.http.request({url:base+path,method:"GET",timeout:40,
     params:query || {},headers:{"X-Rex-Token":token}});
   return response.data;

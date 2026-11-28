@@ -17,7 +17,7 @@ from aiohttp import web
 from telethon import TelegramClient, errors, types
 
 ROOT = Path(__file__).resolve().parent
-PRIVATE = ROOT / '.local'
+PRIVATE = Path(os.environ.get('REX_DATA_DIR', str(ROOT / '.local'))).expanduser().resolve()
 CHUNK = 512 * 1024
 EXCLUDED = {'B站付费', 'B站下架'}
 DIALOGS = False
@@ -273,6 +273,9 @@ async def create_app(client, entity, report, token, catalog=None):
 
     @web.middleware
     async def authorize(request, handler):
+        if request.path == '/healthz':
+            connected=client.is_connected()
+            return web.json_response({'ready':connected},status=200 if connected else 503)
         supplied = request.headers.get('X-Rex-Token') or request.query.get('token', '')
         if not hmac.compare_digest(supplied.encode('utf-8'), token.encode('utf-8')):
             raise web.HTTPUnauthorized(text='需要本机访问令牌')
@@ -286,7 +289,7 @@ async def create_app(client, entity, report, token, catalog=None):
 
     def item(request, row):
         # Public origin is supplied by the user in Rex; no Telegram credentials leave this service.
-        base = str(request.url.origin())
+        base = os.environ.get('REX_PUBLIC_BASE_URL','').rstrip('/') or str(request.url.origin())
         mid = row['message_id']
         return {'id': '%s:%s' % (report['channel_id'], mid), 'type': 'url',
                 'mediaType': 'movie',
@@ -365,6 +368,9 @@ async def create_app(client, entity, report, token, catalog=None):
     app.router.add_get('/api/samples', samples)
     app.router.add_get('/api/detail/{mid:\\d+}', detail)
     app.router.add_get('/media/{mid:\\d+}', media)
+    async def health(request):
+        return web.json_response({'ready':True})
+    app.router.add_get('/healthz', health)
     return app
 
 
@@ -374,13 +380,25 @@ async def main(args):
     os.umask(0o077)
     PRIVATE.mkdir(mode=0o700, exist_ok=True)
     PRIVATE.chmod(0o700)
+    if args.headless and not (PRIVATE/'config.json').exists():
+        raise RuntimeError('服务器缺少 config.json，请先迁移配置和会话。')
     config = configuration()
+    if 'REX_PROXY' in os.environ:config['proxy']=os.environ['REX_PROXY']
+    public_base=os.environ.get('REX_PUBLIC_BASE_URL','').rstrip('/')
+    if public_base:
+        parsed=urlparse(public_base)
+        if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
+            raise ValueError('REX_PUBLIC_BASE_URL 必须为无路径的 HTTPS 源地址')
     client = TelegramClient(str(PRIVATE / 'telegram'), config['api_id'], config['api_hash'],
                             proxy=proxy_options(config.get('proxy')), timeout=15,
                             connection_retries=2, request_retries=2, flood_sleep_threshold=30)
     catalog=None
     try:
-        if args.qr:
+        if args.headless:
+            await client.connect()
+            if not await client.is_user_authorized():
+                raise RuntimeError('服务器会话未授权，请先安全迁移已登录会话；服务不会请求验证码。')
+        elif args.qr:
             await login_qr(client)
         else:
             await login(client)
@@ -410,17 +428,33 @@ async def main(args):
         app = await create_app(client, entity, report, config['access_token'],catalog=catalog)
         runner = web.AppRunner(app, access_log=None)
         await runner.setup()
+        updater=None
         try:
             await web.TCPSite(runner, args.host, args.port).start()
             save_json(PRIVATE / 'rex-settings.json', {
-                'baseUrl': 'http://<这台电脑的局域网IP>:%s' % args.port,
+                'baseUrl': public_base or 'http://<这台电脑的局域网IP>:%s' % args.port,
                 'accessToken': config['access_token']})
             print('验证服务已启动：%s:%s。Ctrl+C 停止。' % (args.host, args.port))
             print('Rex 配置值保存在 .local/rex-settings.json。请仅在可信局域网测试。')
             if DIALOGS:
                 await asyncio.to_thread(inform, '频道样本读取成功，播放验证服务已启动。\n\n请回到 Codex 告知“已启动”，我会继续检查索引。')
+            async def refresh():
+                while True:
+                    await asyncio.sleep(args.sync_interval)
+                    try:
+                        await sync_channel(client,catalog,VIDEO_CHANNEL)
+                        await sync_channel(client,catalog,COVER_CHANNEL)
+                        catalog.derive();catalog.export_review(PRIVATE)
+                        save_json(PRIVATE/'catalog-summary.json',catalog.summary())
+                    except Exception as exc:
+                        print('增量同步失败，将在下个周期重试：'+type(exc).__name__,flush=True)
+            if catalog is not None and args.sync_interval>0:
+                updater=asyncio.create_task(refresh())
             await asyncio.Event().wait()
         finally:
+            if updater is not None:
+                updater.cancel()
+                with contextlib.suppress(asyncio.CancelledError):await updater
             await runner.cleanup()
     finally:
         await client.disconnect()
@@ -435,6 +469,8 @@ if __name__ == '__main__':
     parser.add_argument('--qr', action='store_true', help='使用已登录 Telegram 客户端扫码授权')
     parser.add_argument('--catalog', action='store_true', help='完整历史元数据入库并提供 UP 主系列')
     parser.add_argument('--skip-profiles', action='store_true', help='复用已有头像资料，跳过本次 B站查询')
+    parser.add_argument('--headless',action='store_true',help='仅使用已有授权，不弹窗或请求验证码')
+    parser.add_argument('--sync-interval',type=int,default=900,help='服务期间增量同步间隔秒数；0 禁用')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8766)
     try:

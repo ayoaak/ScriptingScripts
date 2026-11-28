@@ -71,3 +71,9 @@ Rex 分集使用 `posterPath`、`coverUrl`、`backdropPath` 指向同一横图�
 已通过接口遍历所有 514 个视频、检查系列分页 30+11、食贫道 55 集、小约翰可汗 19 集、512×512 系列头像和 672×378 分集横图，并对原六条样本之外的视频执行 Range 与 HEAD 检查。新版 Rex 的系列布局仍需客户端验收。
 
 数据库、图片与候选证据均在 `.local/`，不提交 Git。备份数据库时需在服务停止后复制，或使用 SQLite 备份 API；不要在运行中只复制主文件而忽略 WAL。
+
+## 第三步派生表与接口
+
+`work_members(episode_id, representative_id, reason)` 保存列表合并关系，`episode_properties` 保存付费/下架属性，`organization_review` 保存需核对证据；源 `episodes/messages` 不删除。详见 [整理规则](ORGANIZATION.md)。新增 `/api/organization/review` 与 `/subtitle/{message_id}`，均沿用令牌鉴权。`/healthz` 无需令牌，只返回 Telegram 连接是否就绪。
+
+后台部署通过 `REX_DATA_DIR` 指定私有数据目录、`REX_PUBLIC_BASE_URL` 指定对外 HTTPS 源地址、`REX_PROXY` 覆盖本机代理；`--headless` 禁止交互登录，`--sync-interval 900` 定期补齐新增消息。见 [VPS 部署](VPS.md)。

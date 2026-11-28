@@ -152,4 +152,29 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.telegram.downloads,1)
 
 
-if __name__=='__main__':unittest.main()
+    async def test_version_detail_subtitle_and_public_origin(self):
+        from unittest.mock import patch, AsyncMock
+        import os
+        a=message(30,'食贫道 - 测试版本\n\n#食贫道',video=True,group=9)
+        a.document.attributes[0]=types.DocumentAttributeVideo(duration=600,w=3840,h=2160)
+        b=message(31,'',video=True,group=9)
+        b.document.attributes[0]=types.DocumentAttributeVideo(duration=601,w=1920,h=1080)
+        sub=message(32,reply=30)
+        sub.document=SimpleNamespace(id=320,size=20,mime_type='application/x-subrip',
+            attributes=[types.DocumentAttributeFilename('subtitle.srt')])
+        self.catalog.put_page('1',[a,b,sub]);self.catalog.derive()
+        with patch.dict(os.environ,{'REX_PUBLIC_BASE_URL':'https://rex.example.com'}):
+            response=await self.http.get('/api/detail/30?token=test-token');detail=await response.json()
+        self.assertTrue(detail['videoUrl'].startswith('https://rex.example.com/'))
+        self.assertEqual([x['id'] for x in detail['relatedItems']],['1:30','1:31'])
+        self.assertTrue(detail['externalSubtitles'][0]['url'].startswith('https://rex.example.com/subtitle/32'))
+        response=await self.http.get('/api/detail/31?token=test-token')
+        self.assertEqual((await response.json())['id'],'1:31')
+        response=await self.http.get('/api/search?token=test-token&keyword=测试版本')
+        self.assertEqual(len(await response.json()),1)
+        with patch.object(self.telegram,'get_messages',AsyncMock(return_value=SimpleNamespace(document=SimpleNamespace(size=20)))), patch.object(self.telegram,'download_media',AsyncMock(return_value=b'1\n00:00:00,000 --> 00:00:01,000\nhello')):
+            response=await self.http.get('/subtitle/32?token=test-token')
+            self.assertIn(b'hello',await response.read())
+        response=await self.http.get('/subtitle/32');self.assertEqual(response.status,401)
+        response=await self.http.get('/api/organization/review?token=test-token')
+        result=await response.json();self.assertEqual(result['source_videos']-result['display_episodes'],1)

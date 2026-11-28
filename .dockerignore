@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!requirements.lock.txt
+!catalog.py
+!organization.py
+!bili_artwork.py
+!telegram_probe.py
+!creator-profiles.json

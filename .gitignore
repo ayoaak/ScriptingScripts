@@ -10,3 +10,8 @@ __pycache__/
 *.log
 *.pem
 *.key
+
+# VPS private state and transfer archives
+deploy/data/
+deploy/.env
+*.tar.gz

@@ -1,0 +1,32 @@
+services:
+  rex:
+    build: ..
+    restart: unless-stopped
+    init: true
+    environment:
+      REX_PUBLIC_BASE_URL: https://${REX_DOMAIN:?Set REX_DOMAIN in deploy/.env}
+      REX_PROXY: ""
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      REX_DOMAIN: ${REX_DOMAIN:?Set REX_DOMAIN in deploy/.env}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:
