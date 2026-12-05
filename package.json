@@ -1,10 +1,10 @@
 {
   "name": "scripting-scripts",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "scripts": {
     "check": "tsc -p tsconfig.core.json && node tools/check-ui.cjs",
-    "test": "npm run check && node tests/bf1.test.cjs",
+    "test": "npm run check && node --test tests/bf-*.test.cjs",
     "package:bf1": "python3 tools/package-bf1.py"
   },
   "devDependencies": {

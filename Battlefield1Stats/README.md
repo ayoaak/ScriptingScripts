@@ -1,73 +1,40 @@
-# 战地战绩查询
+# 战地战绩查询 · Battlefield Intel
 
-版本 0.4.2，待用户真机验收。[一键添加到 Scripting](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fayoaak%2FScriptingScripts%2Fmain%2FBattlefield1Stats%2FBattlefield1Stats.scripting%22%5D) · [直接下载安装包](https://raw.githubusercontent.com/ayoaak/ScriptingScripts/main/Battlefield1Stats/Battlefield1Stats.scripting) · [验收清单](../docs/bf1-validation.md)。
+本地版本 0.5.0，完全重写版本，已完成本地检查。基于原 Figma 蓝白卡片风格和新版 Apple UI 规范，已替换旧运行入口、页面和数据实现。原生完整类型与真机运行仍待验收。
 
-Scripting 原生 TSX 脚本，查询 stats.2788.pro 提供的战地一数据。`konekoroku` 为输入示例，首次打开不会自动查询或收藏。
-
-## 功能
-
-- 输入任意玩家 ID；收藏最多 50 位，成功查询历史最多 20 位。
-- 每位玩家独立缓存，5 分钟内复用，过期先展示旧数据再请求；手动刷新当前玩家。
-- 核心战绩、武器/配备、载具、对局详情、曾用名、战队和可用的第三方反作弊状态。
-- 请求串行执行，同一玩家在途去重，队列只保留最后一次选择；迟到响应不会切换当前页面。
-- 处理 400、404、429、超时、非 JSON 错误响应、数据缺失和保存失败。
-- 原生 List / NavigationStack / Picker；支持条件满足时采用 Liquid Glass 按钮和容器，系统语义颜色跟随深浅色。
-- 常用玩家恢复为普通原生列表：显示玩家 ID、等级及获取时间，点击直接查询，并可单独取消收藏；随首页统一滚动。
-- 自定义 BF 图标已移除数字 6；首页查询按钮缩小并居中。
+当前提供首页、玩家档案、完整对局详情，以及基础装备列表/详情、我的收藏和历史。BF1/BFV 分别查询 GameTools 与 2788；首页 PC 在线统计来自 GameTools。底部仅首页和我的。武器、载具和对局已接入底部摘要卡、完整详情与返回；小屏和大字体使用可滚动完整详情。已补齐完整核心战绩、狗牌/武器/勋章汇总进度、列表搜索/分类/排序/分页及资料页面；没有逐项任务数据时明确显示暂未提供。
 
 ## 文件
 
-```text
-script.json          脚本元数据
-index.tsx            运行入口
-runtime.ts           Scripting fetch / Storage 适配
-core/model.ts        校验、归一化、数值格式
-core/api.ts          HTTP 状态、超时和 Retry-After
-core/store.ts        私有存储、恢复与容量规则
-core/controller.ts   玩家身份、选择、队列、缓存与收藏
-ui/app.tsx           查询首页、战绩页及列表
-ui/components.tsx    指标与装备统计
-ui/details.tsx       玩家、对局、装备详情
+- `index.tsx`、`runtime.ts`：Scripting 入口和原生 fetch/Storage 适配。
+- `core/domain.ts`、`client.ts`、`session.ts`、`presentation.ts`、`detail.ts`、`browse.ts`：两来源模型、请求、会话与展示计算。
+- `ui/app.tsx`、`details.tsx`、`components.tsx`、`hooks.ts`、`theme.ts`、`sheets.tsx`、`detail-grid.tsx`、`profile-pages.tsx`：原生页面、导航与共享样式。
+
+[当前验收状态](../docs/bf1-validation.md) · [第八步检查说明](../docs/bf1-stage8.md)。网页审阅结果不替代原生验收。
+
+## 导入与覆盖
+
+本地重新打包的 `Battlefield1Stats.scripting` 为 ZIP 格式，导入 Scripting 时选择覆盖同名“战地战绩查询”。若建立另一个脚本，其私有存储不保证能访问旧脚本数据。
+
+新版读取 `battlefield.intel.v2`；若尚无新版数据，则迁移旧 `bf1.players.v1` 中的收藏和历史，不删除旧键。旧版缓存结构不迁入新版，需要重新查询。迁移和跨进程持久化需真机验收。
+
+首次进入首页不自动查询示例玩家；会请求当前游戏的 PC 在线人数。查询成功后按玩家、游戏、平台分别保存数据，保留最多 50 个缓存、50 个收藏和 20 条历史。来源取得时间不代表游戏数据实际更新时间。
+
+## 本地开发
+
+```sh
+npm ci
+npm test
+node tools/verify-recorded.cjs
+npm run package:bf1
 ```
 
-## 运行与发布准备
+常规行为测试使用合成数据；真实响应回放和网页预览需要本地 API 捕获。未提供捕获时，相应行为测试会明确跳过。原始捕获不随源码和安装包发布。界面审阅工具和采集工具保留在本地，不随本次公开版本上传。
 
-从旧版“战地一战绩”更新且希望保留私有数据时，先在 Scripting 将已安装脚本重命名为“战地战绩查询”，再导入并选择覆盖同名脚本。直接创建另一份新脚本不会自动读取旧脚本的私有存储；本版保留原存储键和数据结构。
+## 数据与运行边界
 
-目标为 iPhone 上的 Scripting 主应用。使用原生 Liquid Glass 需要 iOS 26+ 和支持相关 API 的 Scripting 版本；实际安装版本的声明文件及真机行为尚未验证。
+原生运行会向 api.gametools.network / stats.2788.pro 发送查询玩家名及游戏选择，不要求 EA 密码、Cookie 或 API Key，不生成站点追踪 UUID。收藏、历史和缓存仅保存在脚本私有 Storage。
 
-在 Scripting 中新建 TypeScript 脚本，将此目录内容按原结构放入脚本目录，以 `index.tsx` 为入口运行。若使用官方桌面 CLI，可连接 iPhone 同步源码及设备版本的 `.d.ts`，再运行编辑器诊断。本仓库不附带伪造的 Scripting 类型声明。
+接口按账号及游戏存在覆盖差异；一个来源缺失时仍显示其他可用数据。部分重试仅请求失败来源，确认身份后保留另一来源的旧快照及原获取时间。来源限流截止时间单独保存到 `battlefield.intel.cooldowns.v1`，存储不可用时使用会话内冷却。不同来源的时长与助攻可能不同，不能跨源拼接计算。没有字段时显示未知，不推断未解锁、不把空反作弊记录当无违规。
 
-可点击“一键添加”在 Scripting 中导入，也可下载 `.scripting` 文件后交给 Scripting 打开。包使用与本仓库已有脚本一致的 ZIP 内容格式，包含全部运行源码。
-
-仓库根目录执行 `npm run package:bf1` 会生成 `Battlefield1Stats/Battlefield1Stats.scripting` 及相同内容的 `dist/bf1.zip`，其顶层为 script.json、index.tsx、core/、ui/、assets/icon.png 等。`assets/ranks/` 整个目录排除在包外。卡片版本的徽章素材留在仓库历史目录中，当前普通列表不加载徽章。
-
-也可在 Scripting 脚本的远程来源设置使用以下项目子目录：
-
-```text
-https://github.com/ayoaak/ScriptingScripts/tree/main/Battlefield1Stats
-```
-
-不要将整个多脚本仓库根目录作为这个脚本的来源。导入运行和原生视觉由用户自行验收，当前验证状态见验收清单。
-
-## 数据和隐私
-
-仅向 `https://stats.2788.pro/api/bf1/full?name=...` 发送查询的玩家 ID，不需要 EA 登录或 API Key。本脚本不设置站点追踪 UUID、不做遥测。实际访问仍会产生网络服务的正常请求日志。
-
-本地数据使用当前脚本私有的 Storage，键为 `bf1.players.v1`。收藏、历史、上次成功选择、最多 50 份缓存和限流冷却存放在一个版本化快照中。`Storage.set` 返回失败时界面提供重试保存；按官方说明，持久化在后台完成，突然终止进程时不能承诺最新一笔已落盘。
-
-“获取于”是本脚本收到数据的时间，不是战绩实际更新时间。第三方反作弊数据缺失时显示“暂无可用记录”，不据此断言账号无违规。平台覆盖、服务端更新周期、限流阈值、非空战队完整结构尚不明确。
-
-## 验证情况
-
-已完成核心逻辑严格 TypeScript 编译、TS/TSX 语法与本地导入检查，以及自动化测试：真实异步切换顺序、排队合并、缓存、历史、收藏、账号改名、限流、恢复、损坏数据和保存失败。
-
-实现的解析器已实际解析 `konekoroku` 和 `jackfrags` 的线上响应，并用这两份实测响应验证多账号切换、收藏和快照恢复。不存在的 ID 实测返回 404。常规自动化测试的玩家均为本地合成数据，不向服务端发起请求。
-
-尚待下一步在 iPhone 上验证：Scripting 版本对应的完整类型检查、导入运行、原生网络访问和 Storage 跨进程恢复、玻璃材质、系统辅助功能及实际页面布局。网页预览和本地逻辑测试不替代这些验证。
-
-## 官方 API 依据
-
-- [fetch](https://scriptingapp.github.io/guide/Utilities/Request/fetch)：原生选项 timeout 单位为秒。
-- [官方文档索引](https://scriptingapp.github.io/llms.txt)：Storage、原生视图、生命周期及远程脚本源。
-- [Liquid Glass](https://scriptingapp.github.io/guide/View%20Modifiers/Liquid%20Glass/Liquid%20Glass%20Effect/)。
+目标为支持本次所用 TabView、环境字号、导航和布局 API 的 Scripting。系统材质由原生导航容器管理；没有在内容卡片上加自定义玻璃。目标安装版本的完整类型检查、iPhone 网络/Storage、键盘/导航与 VoiceOver 待验收。GitHub 版本以仓库当前 main 分支为准；真机验收状态见上方清单。

@@ -1,11 +1,10 @@
 import { Navigation, Script } from "scripting";
-import { createController } from "./runtime";
+import { createSession } from "./runtime";
 import { App } from "./ui/app";
-
-async function run() {
-  const controller = createController();
-  try { await Navigation.present({ element: <App controller={controller} /> }); }
-  catch (error) { console.error("战地战绩查询界面无法启动", error); }
-  finally { controller.dispose(); Script.exit(); }
+async function main() {
+  const session = createSession();
+  try { await Navigation.present({ element: <App session={session} /> }); }
+  catch (error) { console.error("Battlefield Intel 无法启动", error); }
+  finally { session.dispose(); Script.exit(); }
 }
-void run();
+void main();

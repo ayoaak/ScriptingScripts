@@ -1,155 +1,86 @@
 import * as S from "scripting";
-import { Button, EnvironmentValuesReader, HStack, Image, List, Navigation, NavigationLink, NavigationStack, Picker, ProgressView, Script, Section, Spacer, Text, TextField, VStack, useEffect, useState } from "scripting";
-import { PlayerController } from "../core/controller";
-import { dateTime, decimal, divide, duration, Equipment, integer, PlayerData } from "../core/model";
-import { FRESH_MS } from "../core/store";
-import { Acquisition, StatRows, Summary } from "./components";
-import { EquipmentDetail, Profile, ReportDetail } from "./details";
+import { Button, Navigation, NavigationLink, NavigationStack, HStack, Image, Spacer, Tab, TabView, Text, TextField, useEffect, useObservable, useState, VStack } from "scripting";
+import { dateTime, decimal, Game, gameName, integer, profile, Query, ratios } from "../core/domain";
+import { Session } from "../core/session";
+import { Caption, Card, Empty, Heading, MetricGrid, Notice, Page, Row, OverviewTile, ReferenceCard, ReferenceGrid, ReferenceHeader } from "./components";
+import { PlayerPage } from "./details";
+import { useSession } from "./hooks";
 
-type Tab = "overview" | "weapons" | "vehicles" | "reports";
-type Sort = "kills" | "kpm" | "accuracy";
-// Optional capabilities are checked before being passed to a native view.
-const hasGlass = Number.parseInt(Device.systemVersion, 10) >= 26 && typeof UIGlass !== "undefined" && typeof S.GlassEffectContainer === "function";
-const Controls = hasGlass ? S.GlassEffectContainer : VStack;
-const normalStyle = hasGlass ? "glass" : "bordered";
-const prominentStyle = hasGlass ? "glassProminent" : "borderedProminent";
-
-function EquipmentList({ data, vehicle }: { data: PlayerData; vehicle: boolean }) {
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
-  const [sort, setSort] = useState<Sort>("kills");
-  const [count, setCount] = useState(30);
-  const all = data.weapons.filter(item => vehicle ? item.type === "VEHICLE" : item.type !== "VEHICLE");
-  const categories = [...new Set(all.map(item => item.category).filter((x): x is string => !!x))].sort();
-  const value = (item: Equipment) => sort === "kpm" ? (item.time === undefined ? undefined : divide(item.kills, item.time / 60)) ?? -1 : sort === "accuracy" ? divide(item.hits, item.shots) ?? -1 : item.kills ?? -1;
-  const list = all.filter(item => (!category || item.category === category) && item.name.toLowerCase().includes(search.trim().toLowerCase())).sort((a, b) => value(b) - value(a));
-  return <Section header={<Text>{vehicle ? "载具" : "武器与配备"}</Text>}>
-    <TextField title="搜索装备" value={search} onChanged={v => { setSearch(v); setCount(30); }} />
-    <Picker title="类别" value={category} onChanged={v => { setCategory(v); setCount(30); }} pickerStyle="menu">
-      <Text tag="">全部类别</Text>{categories.map(c => <Text key={c} tag={c}>{c}</Text>)}
-    </Picker>
-    <Picker title="排序" value={sort} onChanged={v => { setSort(v as Sort); setCount(30); }} pickerStyle="menu">
-      <Text tag="kills">击杀</Text><Text tag="kpm">KPM</Text>{!vehicle && <Text tag="accuracy">命中率</Text>}
-    </Picker>
-    {!list.length && <Text>{all.length ? "没有符合条件的记录" : vehicle ? "暂无载具记录" : "暂无武器记录"}</Text>}
-    {list.slice(0, count).map((item, i) => <NavigationLink key={`${item.type}:${item.name}:${i}`} destination={<EquipmentDetail item={item} />}>
-      <VStack alignment="leading" spacing={4}><Text>{item.name}</Text><Text font="caption" foregroundStyle="secondaryLabel">{vehicle ? `${integer(item.kills)} 击杀 · ${integer(item.destroyed)} 摧毁` : `${integer(item.kills)} 击杀 · ${decimal(item.time === undefined ? undefined : divide(item.kills, item.time / 60))} KPM`}</Text></VStack>
-    </NavigationLink>)}
-    {list.length > count && <Button title={`显示更多（剩余 ${list.length - count}）`} action={() => setCount(count + 30)} />}
-  </Section>;
+export function HomePage({ session }: { session: Session }) {
+  useSession(session);
+  const [game, setGame] = useState<Game>("bf1"), [name, setName] = useState("");
+  const [destination, setDestination] = useState<Query | null>(null), [inputError, setInputError] = useState<string | undefined>();
+  const online = session.online(game), dismiss = Navigation.useDismiss();
+  useEffect(() => { void session.refreshOnline(game); }, [game]);
+  const open = (query: Query) => { if (!query.name.trim()) { setInputError("请输入玩家 ID"); return; } setInputError(undefined); setDestination(query); };
+  const last = session.db.last ? session.db.players[session.db.last] : undefined;
+  const recent = session.db.recent.map(key => session.db.players[key]!).filter(player => player && player.query.game === game).slice(0, 3);
+  const cached = last ? session.db.caches[last.key] : undefined;
+  const stats = cached ? profile(cached).stats : undefined;
+  const [history, setHistory] = useState(false), [overview, setOverview] = useState(false);
+  return <Page title="Battlefield Intel" reference destination={{ isPresented: destination !== null || history || overview, onChanged: (show: boolean) => { if (!show) { setDestination(null); setHistory(false); setOverview(false); } }, content: destination ? <PlayerPage session={session} query={destination} /> : overview ? <OnlinePage session={session} game={game} /> : <MinePage session={session} /> }}>{context => <S.Group>
+    <VStack alignment="leading" spacing={10}>
+      <Button action={dismiss} buttonStyle="plain" accessibilityLabel="关闭脚本"><Text font={18} foregroundStyle={context.theme.accent}>◉</Text></Button>
+      <Text font={context.large ? "largeTitle" : 30} fontWeight="bold">Battlefield Intel</Text>
+      <Caption theme={context.theme}>Source: GameTools</Caption>
+    </VStack>
+    <HStack spacing={14}>
+      {(["bf1", "bfv"] as Game[]).map(value => <Button key={value} action={() => setGame(value)} buttonStyle="plain" accessibilityLabel={gameName(value)}><Text font={12} fontWeight="semibold" padding={{ horizontal: 15, vertical: 9 }} foregroundStyle={game === value ? context.theme.onAccent : context.theme.textSecondary} background={{ style: game === value ? context.theme.accentFill : context.theme.surface, shape: { type: "rect", cornerRadius: 16 } }}>{value === "bf1" ? "战地 1" : "战地 V"}</Text></Button>)}
+    </HStack>
+    <HStack spacing={12} padding={{ horizontal: 18, vertical: 6 }} frame={{ maxWidth: "infinity", minHeight: 32 }} background={{ style: context.theme.surface, shape: { type: "rect", cornerRadius: 22 } }}>
+      <Image systemName="magnifyingglass" font={16} foregroundStyle={context.theme.accent} />
+      <TextField title="搜索玩家 ID 或 EA ID" prompt="搜索玩家 ID 或 EA ID" value={name} onChanged={setName} textInputAutocapitalization="never" autocorrectionDisabled onSubmit={() => open({ name, game, platform: "pc" })} font={14} />
+    </HStack>
+    {inputError && <Text foregroundStyle={context.theme.error}>{inputError}</Text>}
+    {last && last.query.game === game && <Button action={() => open(last.query)} buttonStyle="plain"><ReferenceCard theme={context.theme}>
+      <Text font={11} fontWeight="bold" foregroundStyle={context.theme.accent}>{game === "bf1" ? "BATTLEFIELD 1" : "BATTLEFIELD V"}</Text>
+      <Text font={22} fontWeight="bold">{last.name}</Text>
+      <Caption theme={context.theme}>{`RANK ${integer(last.rank)}`}</Caption>
+      <HStack><Text font={15} fontWeight="bold">{`${integer(stats?.kills)}  击杀`}</Text><Spacer /><Text font={15} fontWeight="bold" foregroundStyle={context.theme.accent}>{`${decimal(ratios(stats ?? {}).kd)}  K/D`}</Text></HStack>
+    </ReferenceCard></Button>}
+    <HStack><Text font={19} fontWeight="bold">战场速览</Text><Spacer /><Button title="查看全部" action={() => setOverview(true)} buttonStyle="plain" font={12} foregroundStyle={context.theme.accent} accessibilityLabel="查看全部战场速览" /></HStack>
+    <VStack spacing={0}><S.Group>{context.large ? <VStack spacing={12}>
+      <OverviewTile label="在线玩家" value={integer(online.data?.soldiers)} footnote="PC · 当前在线" context={context} />
+      <OverviewTile label="服务器" value={integer(online.data?.servers)} footnote="PC · GameTools" context={context} />
+    </VStack> : <HStack spacing={34}>
+      <OverviewTile label="在线玩家" value={integer(online.data?.soldiers)} footnote="↗  PC · 当前在线" context={context} />
+      <OverviewTile label="服务器" value={integer(online.data?.servers)} footnote="PC · GameTools" context={context} />
+    </HStack>}</S.Group></VStack>
+    {online.error && <Notice title="在线数据暂不可用" detail={online.error} theme={context.theme} action={() => { void session.refreshOnline(game, true); }} />}
+    <HStack><Text font={19} fontWeight="bold">最近查询</Text><Spacer /><Button title="查看全部" action={() => setHistory(true)} buttonStyle="plain" font={12} foregroundStyle={context.theme.accent} /></HStack>
+    {!recent.length && <Empty title="还没有查询记录" theme={context.theme} />}
+    {recent.slice(0, 1).map(player => <Button key={player.key} action={() => open(player.query)} buttonStyle="plain"><ReferenceCard theme={context.theme}>
+      <Text font={17} fontWeight="bold">{player.name}</Text>
+      <Text font={12} foregroundStyle={context.theme.textSecondary}>{`${player.query.game.toUpperCase()}  ·  PC  ·  最近查看`}</Text>
+      <Text font={12} fontWeight="bold" foregroundStyle={context.theme.accent}>查看玩家档案  ↗</Text>
+    </ReferenceCard></Button>)}
+    {session.storageError && <Notice title={session.storageError} theme={context.theme} action={() => session.retrySave()} />}
+  </S.Group>}</Page>;
 }
-function Reports({ data }: { data: PlayerData }) {
-  const [count, setCount] = useState(20);
-  const reports = [...data.reports].sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
-  return <Section header={<Text>对局记录 · {reports.length}</Text>}>
-    {!reports.length && <Text>暂无对局记录</Text>}
-    {reports.slice(0, count).map((report, i) => <NavigationLink key={`${report.time}:${i}`} destination={<ReportDetail report={report} />}>
-      <VStack alignment="leading" spacing={4}><Text>{report.map ?? "未知地图"} · {report.mode ?? "未知模式"}</Text><Text font="caption" foregroundStyle="secondaryLabel">{`${dateTime(report.time)} · ${integer(report.stats.kills)} / ${integer(report.stats.deaths)}`}</Text></VStack>
-    </NavigationLink>)}
-    {reports.length > count && <Button title={`显示更多（剩余 ${reports.length - count}）`} action={() => setCount(count + 20)} />}
-  </Section>;
-}
 
-export function App({ controller }: { controller: PlayerController }) {
-  const [, setRevision] = useState(0);
-  const [screen, setScreen] = useState<"home" | "detail">(() => controller.view.queryName ? "detail" : "home");
-  const [input, setInput] = useState("");
-  const [tab, setTab] = useState<Tab>("overview");
-  const [notice, setNotice] = useState<string | undefined>(undefined);
-  const [now, setNow] = useState(Date.now());
-  const dismiss = Navigation.useDismiss();
-  useEffect(() => {
-    const unsubscribe = controller.subscribe(() => { setRevision(n => n + 1); setNow(Date.now()); });
-    void controller.restoreSelection();
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => { clearInterval(timer); unsubscribe(); controller.dispose(); };
-  }, []);
-  const view = controller.view;
-  const cooling = view.cooldownUntil > now;
-  const query = (name: string) => {
-    setNotice(undefined);
-    if (name.trim()) { setScreen("detail"); setTab("overview"); }
-    void controller.query(name);
-  };
-  const selectedId = view.player?.id;
-  const data = view.cache?.payload;
-  const favorite = !!selectedId && view.db.favorites.includes(selectedId);
-  const stale = !!view.cache && (now < view.cache.fetchedAt || now - view.cache.fetchedAt >= FRESH_MS);
-  const playerRows = (ids: string[], kind: "favorite" | "recent") => ids.map(id => {
-    const player = view.db.players[id]; if (!player) return null;
-    const cache = view.db.caches[id];
-    return <VStack key={id} alignment="leading" spacing={6}>
-      <Button action={() => query(player.lookupName)} buttonStyle="plain">
-        <VStack alignment="leading" spacing={4}>
-          <Text>{`${selectedId === id ? "✓ " : ""}${player.name}`}</Text>
-          {cache && <Text font="caption" foregroundStyle="secondaryLabel">{`Rank ${integer(cache.payload.stats.rank)} · 获取于 ${dateTime(cache.fetchedAt)}`}</Text>}
-        </VStack>
-      </Button>
-      <Button title={kind === "favorite" ? "取消收藏" : "移除历史"} buttonStyle="borderless" action={() => kind === "favorite" ? controller.removeFavorite(id) : controller.removeRecent(id)} />
-    </VStack>;
-  });
-  return <NavigationStack>
-    <EnvironmentValuesReader keys={["dynamicTypeSize"]}>{env => {
-      const large = env.dynamicTypeSize.startsWith("accessibility");
-      return <List navigationTitle={screen === "home" ? "战地战绩查询" : view.player?.name ?? view.queryName} navigationBarTitleDisplayMode="inline" listStyle="insetGroup"
-        refreshable={async () => { if (screen === "detail" && view.queryName) await controller.refresh(); }}
-        toolbar={{
-          topBarLeading: screen === "detail" ? <Button title="玩家" systemImage="chevron.left" action={() => { setScreen("home"); setNotice(undefined); }} /> : undefined,
-          topBarTrailing: <Button title="关闭" action={dismiss} />,
-        }}>
-        {view.storageError && <Section><Text foregroundStyle="systemRed">{view.storageError}</Text><Button title="重试保存" action={() => controller.retrySave()} /></Section>}
-        {cooling && <Section><Text>{`查询过于频繁，请于 ${dateTime(view.cooldownUntil)} 后重试`}</Text><Text font="caption" foregroundStyle="secondaryLabel">冷却期间仍可查看已保存的战绩。</Text></Section>}
-        {screen === "home" ? <S.Group>
-          <Section header={<Text>查询玩家</Text>}>
-            <HStack spacing={12} padding={{ vertical: 6 }}>
-              <Image filePath={`${Script.directory}/assets/icon.png`} resizable scaleToFit frame={{ width: 44, height: 44 }} clipShape={{ type: "rect", cornerRadius: 10 }} accessibilityHidden />
-              <VStack alignment="leading" spacing={3}><Text font="headline">战地战绩查询</Text><Text font="caption" foregroundStyle="secondaryLabel">BATTLEFIELD · BF1</Text></VStack>
-            </HStack>
-            <TextField title="玩家 ID" prompt="例如 konekoroku" value={input} onChanged={setInput} textInputAutocapitalization="never" autocorrectionDisabled onSubmit={() => query(input)} />
-            <Controls><HStack><Spacer />
-              <Button buttonStyle={prominentStyle} controlSize="regular" frame={{ minHeight: 44 }} disabled={cooling} action={() => query(input)} accessibilityLabel="查询玩家战绩">
-                <Text frame={{ width: 64, height: 24, alignment: "center" }} multilineTextAlignment="center">查询</Text>
-              </Button><Spacer />
-            </HStack></Controls>
-            {!input.trim() && view.error && <Text foregroundStyle="systemRed">{view.error}</Text>}
-          </Section>
-          <Section header={<Text>常用玩家 · {view.db.favorites.length}/50</Text>}>
-            {!view.db.favorites.length ? <Text foregroundStyle="secondaryLabel">还没有常用玩家，查询后可收藏。</Text> : playerRows(view.db.favorites, "favorite")}
-          </Section>
-          <Section header={<Text>最近查询</Text>}>
-            {!view.db.recent.length ? <Text foregroundStyle="secondaryLabel">成功查询的玩家会显示在这里。</Text> : playerRows(view.db.recent, "recent")}
-          </Section>
-        </S.Group> : <S.Group>
-          <Section>
-            <Text font="title2" fontWeight="semibold">{view.player?.name ?? view.queryName}</Text>
-            {data && <Text foregroundStyle="secondaryLabel">{`Rank ${integer(data.stats.rank)} · ${duration(data.stats.timePlayed)}`}</Text>}
-            {view.cache && <Acquisition time={view.cache.fetchedAt} stale={stale || !!view.error} />}
-            <Controls><HStack spacing={12}>
-              <Button title={favorite ? "已收藏" : "收藏"} systemImage={favorite ? "star.fill" : "star"} buttonStyle={normalStyle} frame={{ minHeight: 44 }} accessibilityLabel={favorite ? "取消收藏当前玩家" : "收藏当前玩家"} disabled={!view.player} action={() => setNotice(controller.toggleFavorite())} />
-              <Spacer /><Button title="刷新" systemImage="arrow.clockwise" buttonStyle={normalStyle} frame={{ minHeight: 44 }} accessibilityLabel="刷新当前玩家战绩" disabled={cooling || view.loading} action={() => { setNotice(undefined); void controller.refresh(); }} />
-            </HStack></Controls>
-            {view.loading && <HStack><ProgressView /><Text>{data ? "正在更新" : "正在查询"}</Text></HStack>}
-            {view.error && <VStack alignment="leading" spacing={8}>
-              <Text foregroundStyle="systemRed">{view.error}</Text>{data && <Text font="caption">更新失败，正在显示缓存。</Text>}
-              <Button title="重试" disabled={cooling || view.loading} action={() => { void controller.refresh(); }} />
-            </VStack>}
-            {notice && <Text foregroundStyle="systemRed">{notice}</Text>}
-          </Section>
-          {data && <S.Group>
-            <Section><Summary stats={data.stats} large={large} /></Section>
-            <Section><Picker title="战绩分类" value={tab} onChanged={v => setTab(v as Tab)} pickerStyle={large ? "menu" : "segmented"}>
-              <Text tag="overview">概览</Text><Text tag="weapons">武器</Text><Text tag="vehicles">载具</Text><Text tag="reports">对局</Text>
-            </Picker></Section>
-            {tab === "overview" && <S.Group>
-              <Section header={<Text>详细战绩</Text>}><StatRows stats={data.stats} /></Section>
-              <Section><NavigationLink destination={<Profile data={data} />}><Text>玩家资料与曾用名</Text></NavigationLink></Section>
-            </S.Group>}
-            {(tab === "weapons" || tab === "vehicles") && <EquipmentList key={`${selectedId}:${tab}`} data={data} vehicle={tab === "vehicles"} />}
-            {tab === "reports" && <Reports key={selectedId} data={data} />}
-          </S.Group>}
-        </S.Group>}
-        <Section footer={<Text>数据来源 stats.2788.pro · 获取时间不代表战绩实际更新时间。</Text>} />
-      </List>;
-    }}</EnvironmentValuesReader>
-  </NavigationStack>;
+export function MinePage({ session }: { session: Session }) {
+  useSession(session);
+  return <Page title="我的">{context => <S.Group>
+    <VStack alignment="leading" spacing={12}><Heading title="收藏玩家" theme={context.theme} />
+      {!session.db.favorites.length && <Empty title="还没有收藏的玩家" detail="查询玩家后可加入收藏" theme={context.theme} />}
+      {session.db.favorites.map(key => { const player = session.db.players[key]!; return <Card key={key} theme={context.theme}><NavigationLink destination={<PlayerPage session={session} query={player.query} />}><Row title={player.name} subtitle={`${gameName(player.query.game)} · PC`} theme={context.theme} /></NavigationLink><Button title="取消收藏" action={() => { session.favorite(key); }} buttonStyle="borderless" frame={{ minHeight: 44 }} /></Card>; })}
+    </VStack>
+    <VStack alignment="leading" spacing={12}><Heading title="查询历史" theme={context.theme} />
+      {!session.db.recent.length && <Empty title="暂无查询历史" theme={context.theme} />}
+      {session.db.recent.map(key => { const player = session.db.players[key]!; return <Card key={key} theme={context.theme}><NavigationLink destination={<PlayerPage session={session} query={player.query} />}><Row title={player.name} subtitle={`${gameName(player.query.game)} · PC`} theme={context.theme} /></NavigationLink><Button title="移除历史" action={() => session.removeRecent(key)} buttonStyle="borderless" frame={{ minHeight: 44 }} /></Card>; })}
+    </VStack>
+    {session.storageError && <Notice title={session.storageError} theme={context.theme} action={() => session.retrySave()} />}
+  </S.Group>}</Page>;
+}
+export function OnlinePage({ session, game }: { session: Session; game: Game }) {
+  useSession(session);
+  const data = session.online(game);
+  return <Page title="战场速览" reference>{context => <S.Group><ReferenceHeader title="战场速览" subtitle={`${game.toUpperCase()} · PC · GameTools`} context={context} /><ReferenceGrid context={context} values={[{ label: "在线玩家", value: integer(data.data?.soldiers) }, { label: "服务器", value: integer(data.data?.servers) }]} footnote="当前在线" />{data.data && <Caption theme={context.theme}>{`获取于 ${dateTime(data.data.fetchedAt)}`}</Caption>}{data.error && <Notice title="在线数据暂不可用" detail={data.error} theme={context.theme} />}<Button title="刷新" action={() => { void session.refreshOnline(game, true); }} disabled={data.loading} frame={{ minHeight: 44 }} /></S.Group>}</Page>;
+}
+export function App({ session }: { session: Session }) {
+  const selection = useObservable<string>("home");
+  return <TabView selection={selection}>
+    <Tab title="首页" systemImage="house.fill" value="home"><NavigationStack><HomePage session={session} /></NavigationStack></Tab>
+    <Tab title="我的" systemImage="person.crop.circle" value="mine"><NavigationStack><MinePage session={session} /></NavigationStack></Tab>
+  </TabView>;
 }

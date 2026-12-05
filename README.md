@@ -6,7 +6,7 @@
 
 - [`ChinaTeleMonitor`](./ChinaTeleMonitor)：中国电信用量小组件与原生风格设置页面。[[一键添加到 Scripting](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fayoaak%2FScriptingScripts%2Fmain%2FChinaTeleMonitor%2FChinaTeleMonitor.scripting%22%5D)]
 - [`ChinaBroadnetMonitor`](./ChinaBroadnetMonitor)：中国广电用量小组件与原生风格设置页面。[[一键添加到 Scripting](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fayoaak%2FScriptingScripts%2Fmain%2FChinaBroadnetMonitor%2FChinaBroadnetMonitor.scripting%22%5D)]
-- [`Battlefield1Stats`](./Battlefield1Stats)：战地战绩查询：多玩家列表、收藏、历史与独立缓存，原生 Liquid Glass 操作界面。[[一键添加到 Scripting](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fayoaak%2FScriptingScripts%2Fmain%2FBattlefield1Stats%2FBattlefield1Stats.scripting%22%5D)] **0.4.2 待用户真机验收**；[验证报告](./docs/bf1-validation.md)。
+- [`Battlefield1Stats`](./Battlefield1Stats)：战地战绩查询：多玩家列表、收藏、历史与独立缓存，原生蓝白卡片与两页导航。[[一键添加到 Scripting](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fayoaak%2FScriptingScripts%2Fmain%2FBattlefield1Stats%2FBattlefield1Stats.scripting%22%5D)] **0.5.0 完全重写，自动检查通过，真机待验收**；[当前验收状态](./docs/bf1-validation.md)。
 
 - [`CFUsage`](./CFUsage)：Cloudflare D1 读写双环，外圈读取、内圈写入，保留 Workers / Pages 统计。[[一键添加到 Scripting](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fayoaak%2FScriptingScripts%2Fmain%2FCFUsage%2FCFUsage.scripting%22%5D)]；[双环说明](./CFUsage/D1双环说明.md)。
 

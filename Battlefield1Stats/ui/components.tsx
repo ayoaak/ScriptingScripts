@@ -1,55 +1,77 @@
-import { HStack, Spacer, Text, VStack } from "scripting";
-import { dateTime, decimal, divide, duration, Equipment, integer, percent, Stats } from "../core/model";
-
-export function ValueRow({ label, value }: { label: string; value: string }) {
-  return <HStack alignment="firstTextBaseline" spacing={16}>
-    <Text>{label}</Text><Spacer /><Text foregroundStyle="secondaryLabel">{value}</Text>
+import * as S from "scripting";
+import { Button, EnvironmentValuesReader, GeometryReader, HStack, Image, LazyVGrid, ScrollView, Spacer, Text, VStack } from "scripting";
+import { Metric } from "../core/presentation";
+import { increasedContrast, layout, palette, radius, spacing } from "./theme";
+export const colors = (increased = false) => ({ ...palette, ...(increased ? increasedContrast : {}) });
+export type Theme = ReturnType<typeof colors>;
+export interface Context { theme: Theme; width: number; large: boolean }
+export function Page({ title, children, toolbar, destination, reference = false }: { reference?: boolean; title: string; children: (context: Context) => any; toolbar?: any; destination?: any }) {
+  return <EnvironmentValuesReader keys={["colorSchemeContrast", "dynamicTypeSize"]}>{env =>
+    <GeometryReader>{geometry => {
+      const pad = reference ? 24 : geometry.size.width < layout.narrowWidth ? spacing.narrowPage : geometry.size.width >= layout.regularWidth ? spacing.regularPage : spacing.page;
+      const context = { theme: colors(env.colorSchemeContrast === "increased"), width: Math.min(geometry.size.width, layout.columnMaximum) - pad * 2, large: env.dynamicTypeSize.startsWith("accessibility") || env.dynamicTypeSize === "xxxLarge" };
+      return <ScrollView navigationTitle={title} navigationBarTitleDisplayMode="inline" navigationBarVisibility={reference ? "hidden" : "automatic"} toolbar={toolbar} navigationDestination={destination} background={context.theme.background} foregroundStyle={context.theme.textPrimary}>
+        <VStack alignment="leading" spacing={reference ? 20 : spacing.section} frame={{ maxWidth: layout.columnMaximum }} padding={{ horizontal: pad, top: reference ? Math.max(0, 48 - geometry.safeAreaInsets.top) : 16, bottom: 20 }}>{children(context)}</VStack>
+      </ScrollView>;
+    }}</GeometryReader>
+  }</EnvironmentValuesReader>;
+}
+export function Card({ theme, children, inset = false }: { theme: Theme; children: any; inset?: boolean }) {
+  return <VStack alignment="leading" spacing={spacing.grid} padding={spacing.card} frame={{ maxWidth: "infinity", alignment: "leading" }} background={{ style: inset ? theme.surfaceSecondary : theme.surface, shape: { type: "rect", cornerRadius: inset ? radius.inset : radius.card } }}>{children}</VStack>;
+}
+export function Caption({ theme, children }: { theme: Theme; children: string }) { return <Text font="footnote" foregroundStyle={theme.textSecondary}>{children}</Text>; }
+export function Heading({ title, action, theme }: { title: string; action?: () => void; theme: Theme }) {
+  return <HStack spacing={12}><Text font="title3" fontWeight="semibold">{title}</Text><Spacer />{action && <Button title="查看全部" action={action} buttonStyle="plain" foregroundStyle={theme.accent} frame={{ minWidth: 64, minHeight: 44 }} />}</HStack>;
+}
+export function MetricGrid({ values, context, inset = false }: { values: Metric[]; context: Context; inset?: boolean }) {
+  const columns = context.large || context.width < layout.minimumMetricColumn * 2 + spacing.grid ? 1 : 2;
+  return <LazyVGrid columns={Array.from({ length: columns }, () => ({ size: { type: "flexible" as const, min: 0, max: "infinity" as const }, spacing: spacing.grid }))} spacing={spacing.grid}>
+    {values.map(value => <VStack key={value.label} alignment="leading" spacing={8} frame={{ maxWidth: "infinity", alignment: "leading" }} padding={spacing.card} background={{ style: inset ? context.theme.surfaceSecondary : context.theme.surface, shape: { type: "rect", cornerRadius: radius.metric } }}>
+      <Caption theme={context.theme}>{value.label}</Caption><Text styledText={{ font: "title", fontWeight: "bold", monospacedDigit: true, content: value.value }} />
+    </VStack>)}
+  </LazyVGrid>;
+}
+export function Row({ title, subtitle, theme, symbol = "chevron.right" }: { title: string; subtitle?: string; theme: Theme; symbol?: string }) {
+  return <HStack spacing={12} frame={{ minHeight: 44, maxWidth: "infinity", alignment: "leading" }}>
+    <VStack alignment="leading" spacing={4}><Text font="headline">{title}</Text>{subtitle && <Caption theme={theme}>{subtitle}</Caption>}</VStack><Spacer /><Image systemName={symbol} foregroundStyle={theme.textSecondary} />
   </HStack>;
 }
-export function StatBlock({ label, value }: { label: string; value: string }) {
-  return <VStack alignment="leading" spacing={4} frame={{ maxWidth: "infinity" }} padding={{ vertical: 8 }}>
-    <Text font="caption" foregroundStyle="secondaryLabel">{label}</Text>
-    <Text font="title" fontWeight="semibold">{value}</Text>
+export function Notice({ title, detail, theme, action, error = false }: { title: string; detail?: string; theme: Theme; action?: () => void; error?: boolean }) {
+  return <VStack alignment="leading" spacing={8} padding={16} frame={{ maxWidth: "infinity", alignment: "leading" }} background={{ style: error ? theme.errorSurface : theme.warningSurface, shape: { type: "rect", cornerRadius: 16 } }}>
+    <Text font="headline" foregroundStyle={error ? theme.error : theme.warning}>{title}</Text>{detail && <Text font="subheadline" foregroundStyle={error ? theme.error : theme.warning}>{detail}</Text>}{action && <Button title="重试" action={action} buttonStyle="bordered" frame={{ minHeight: 44 }} />}
   </VStack>;
 }
-export function Summary({ stats, large }: { stats: Stats; large: boolean }) {
-  const total = stats.wins !== undefined && stats.losses !== undefined ? stats.wins + stats.losses : undefined;
-  const kpm = stats.timePlayed !== undefined ? divide(stats.kills, stats.timePlayed / 60) : undefined;
-  const values = [
-    { label: "总击杀", value: integer(stats.kills) }, { label: "K/D", value: decimal(divide(stats.kills, stats.deaths)) },
-    { label: "KPM", value: decimal(kpm) }, { label: "胜率", value: percent(stats.wins, total) },
-  ];
-  return <VStack alignment="leading" spacing={8}>
-    {large ? values.map(v => <StatBlock key={v.label} {...v} />) : [0, 2].map(i => <HStack key={i} spacing={20}>
-      <StatBlock {...values[i]!} /><StatBlock {...values[i + 1]!} />
-    </HStack>)}
+export function Empty({ title, detail, theme }: { title: string; detail?: string; theme: Theme }) { return <Card theme={theme}><Image systemName="tray" foregroundStyle={theme.textSecondary} /><Text font="headline">{title}</Text>{detail && <Caption theme={theme}>{detail}</Caption>}</Card>; }
+
+/** Figma 3:25: 18pt inset, 24pt corners and a one-point outline. */
+export function ReferenceCard({ theme, children }: { theme: Theme; children: any }) {
+  return <VStack spacing={0} padding={1} frame={{ maxWidth: "infinity", alignment: "leading" }} background={{ style: theme.border, shape: { type: "rect", cornerRadius: 24 } }}><VStack alignment="leading" spacing={10} padding={18} frame={{ maxWidth: "infinity", alignment: "leading" }} background={{ style: theme.surface, shape: { type: "rect", cornerRadius: 23 } }}>{children}</VStack></VStack>;
+}
+export function OverviewTile({ label, value, footnote, context }: { label: string; value: string; footnote: string; context: Context }) {
+  return <VStack spacing={0} padding={1} frame={{ maxWidth: "infinity" }} background={{ style: context.theme.border, shape: { type: "rect", cornerRadius: 18 } }}><VStack alignment="leading" spacing={6} padding={15} frame={{ maxWidth: "infinity", alignment: "leading" }} background={{ style: context.theme.surface, shape: { type: "rect", cornerRadius: 17 } }}><Text font={context.large ? "footnote" : 11} foregroundStyle={context.theme.textSecondary}>{label}</Text><Text styledText={{ font: context.large ? "title" : 28, fontWeight: "bold", monospacedDigit: true, content: value }} /><Text font={context.large ? "footnote" : 10} fontWeight="semibold" foregroundStyle={context.theme.accent}>{footnote}</Text></VStack></VStack>;
+}
+
+/** Page headings and overview grid follow the existing Figma screens. */
+export function ReferenceHeader({ title, subtitle, context, actions }: { title: string; subtitle: string; context: Context; actions?: any }) {
+  const dismiss = S.Navigation.useDismiss();
+  return <VStack alignment="leading" spacing={10}>
+    <HStack frame={{ maxWidth: "infinity", height: 22 }}><Button action={dismiss} buttonStyle="plain" accessibilityLabel="返回" frame={{ width: 44, height: 44, alignment: "leading" }}><Image systemName="chevron.left" font={18} foregroundStyle={context.theme.accent} /></Button><Spacer />{actions}</HStack>
+    <Text font={context.large ? "largeTitle" : 30} fontWeight="bold">{title}</Text>
+    <Text font={context.large ? "footnote" : 12} foregroundStyle={context.theme.textSecondary}>{subtitle}</Text>
   </VStack>;
 }
-export function StatRows({ stats }: { stats: Stats }) {
-  return <VStack alignment="leading" spacing={12}>
-    <ValueRow label="死亡" value={integer(stats.deaths)} />
-    <ValueRow label="命中率" value={percent(stats.hits, stats.shots)} />
-    <ValueRow label="爆头率" value={percent(stats.headshots, stats.kills)} />
-    <ValueRow label="最高连杀" value={integer(stats.highestKillStreak)} />
-    <ValueRow label="最远爆头" value={stats.longestHeadShot === undefined ? "—" : `${decimal(stats.longestHeadShot, 0)} m`} />
-    <ValueRow label="技巧值" value={decimal(stats.skill)} />
-    <ValueRow label="助攻" value={integer(stats.assists)} />
-    <ValueRow label="取得狗牌" value={integer(stats.dogtagTaken)} />
-    <ValueRow label="维修" value={integer(stats.repairs)} />
-    <ValueRow label="治疗" value={integer(stats.heals)} />
-    <ValueRow label="救援" value={integer(stats.revives)} />
-  </VStack>;
+export function ReferenceHeading({ title, action, context, trailing }: { title: string; action?: () => void; context: Context; trailing?: any }) {
+  return <HStack spacing={8}><Text font={context.large ? "title3" : 19} fontWeight="bold">{title}</Text><Spacer />{trailing ?? (action && <Button title="查看全部" action={action} buttonStyle="plain" font={12} foregroundStyle={context.theme.accent} />)}</HStack>;
 }
-export function EquipmentRows({ item }: { item: Equipment }) {
-  return <VStack alignment="leading" spacing={12}>
-    <ValueRow label="击杀" value={integer(item.kills)} /><ValueRow label="时长" value={duration(item.time)} />
-    <ValueRow label="KPM" value={decimal(item.time === undefined ? undefined : divide(item.kills, item.time / 60))} />
-    {item.type === "VEHICLE" ? <ValueRow label="摧毁" value={integer(item.destroyed)} /> : <VStack spacing={12}>
-      <ValueRow label="爆头" value={integer(item.headshots)} /><ValueRow label="命中率" value={percent(item.hits, item.shots)} />
-      <ValueRow label="爆头率" value={percent(item.headshots, item.kills)} />
-    </VStack>}
-  </VStack>;
+export function ReferenceGrid({ values, context, footnote = "累计", footnotes = {} }: { values: Metric[]; context: Context; footnote?: string; footnotes?: Record<string, string> }) {
+  const columns = context.large || context.width < 300 ? 1 : 2;
+  return <LazyVGrid columns={Array.from({ length: columns }, () => ({ size: { type: "flexible" as const, min: 0, max: "infinity" as const }, spacing: 34 }))} spacing={20}>
+    {values.map(item => <OverviewTile key={item.label} label={item.label} value={item.value} footnote={footnotes[item.label] ?? footnote} context={context} />)}
+  </LazyVGrid>;
 }
-export function Acquisition({ time, stale }: { time: number; stale: boolean }) {
-  return <Text font="caption" foregroundStyle="secondaryLabel">{`${stale ? "缓存 · " : ""}获取于 ${dateTime(time)}`}</Text>;
+export function Pill({ title, selected, context, action }: { title: string; selected: boolean; context: Context; action: () => void }) {
+  return <Button action={action} buttonStyle="plain" accessibilityLabel={title} accessibilityValue={selected ? "已选择" : "未选择"}><Text font={context.large ? "footnote" : 12} fontWeight="semibold" padding={{ horizontal: 15, vertical: 9 }} foregroundStyle={selected ? context.theme.onAccent : context.theme.textSecondary} background={{ style: selected ? context.theme.accentFill : context.theme.surface, shape: { type: "rect", cornerRadius: 16 } }}>{title}</Text></Button>;
+}
+export function ResponsiveRow({ context, children, spacing = 8 }: { context: Context; children: any; spacing?: number }) {
+  return context.large || context.width < 300 ? <VStack alignment="leading" spacing={spacing} frame={{ maxWidth: "infinity", alignment: "leading" }}>{children}</VStack> : <HStack spacing={spacing}>{children}</HStack>;
 }

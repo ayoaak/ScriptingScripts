@@ -3,3 +3,16 @@ node_modules/
 .DS_Store
 
 dist/
+
+# 本地玩家数据、接口调查和预览资料不公开
+docs/api-audit/
+docs/archive/
+docs/design/
+docs/bf1-*
+!docs/bf1-validation.md
+!docs/bf1-stage8.md
+tools/audit-bf-apis.py
+tools/build-bf-api-audit.py
+tools/build-bf-ui.py
+tools/preview-bf-*.cjs
+tests/bf-api-audit.test.py
