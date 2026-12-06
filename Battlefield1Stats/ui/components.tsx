@@ -5,27 +5,41 @@ import { increasedContrast, layout, palette, radius, spacing } from "./theme";
 export const colors = (increased = false) => ({ ...palette, ...(increased ? increasedContrast : {}) });
 export type Theme = ReturnType<typeof colors>;
 export interface Context { theme: Theme; width: number; large: boolean }
-type PageMetrics = { width: number; top: number; textSize: string; contrast: boolean };
+type PageMetrics = { width: number; height: number; top: number; bottom: number; textSize: string; contrast: boolean };
 function MeasurePage({ value, update }: { value: PageMetrics; update: (value: PageMetrics) => void }) {
-  useEffect(() => update(value), [value.width, value.top, value.textSize, value.contrast]);
+  useEffect(() => update(value), [value.width, value.height, value.top, value.bottom, value.textSize, value.contrast]);
   return <Spacer frame={{ width: 0, height: 0 }} />;
 }
-export function Page({ title, render, toolbar, destination, reference = false }: { reference?: boolean; title: string; render: (context: Context) => any; toolbar?: any; destination?: any }) {
-  const [metrics, setMetrics] = useState<PageMetrics>(() => ({ width: typeof Device !== "undefined" && Device.screen.width > 0 ? Device.screen.width : 320, top: 0, textSize: "large", contrast: false }));
-  const update = (value: PageMetrics) => setMetrics(previous => previous.width === value.width && previous.top === value.top && previous.textSize === value.textSize && previous.contrast === value.contrast ? previous : value);
-  const pad = reference ? 24 : metrics.width < layout.narrowWidth ? spacing.narrowPage : metrics.width >= layout.regularWidth ? spacing.regularPage : spacing.page;
-  const context = { theme: colors(metrics.contrast), width: Math.max(1, Math.min(metrics.width, layout.columnMaximum) - pad * 2), large: metrics.textSize.startsWith("accessibility") || metrics.textSize === "xxxLarge" };
-  // Construct the page body immediately. Native measurements enhance an already
-  // visible page, rather than owning the only callback that creates its content.
-  const observer = <GeometryReader>{geometry => <EnvironmentValuesReader keys={["colorSchemeContrast", "dynamicTypeSize"]}>{env => <MeasurePage update={update} value={{
+export function usePageMetrics() {
+  const [metrics, setMetrics] = useState<PageMetrics>(() => ({ width: typeof Device !== "undefined" && Device.screen.width > 0 ? Device.screen.width : 390, height: typeof Device !== "undefined" && Device.screen.height > 0 ? Device.screen.height : 844, top: 0, bottom: 0, textSize: "large", contrast: false }));
+  const update = (value: PageMetrics) => setMetrics(previous => previous.width === value.width && previous.height === value.height && previous.top === value.top && previous.bottom === value.bottom && previous.textSize === value.textSize && previous.contrast === value.contrast ? previous : value);
+  const observer = <GeometryReader allowsHitTesting={false}>{geometry => <EnvironmentValuesReader keys={["colorSchemeContrast", "dynamicTypeSize"]}>{env => <MeasurePage update={update} value={{
     width: Number.isFinite(geometry.size?.width) && geometry.size.width > 0 ? geometry.size.width : metrics.width,
+    height: Number.isFinite(geometry.size?.height) && geometry.size.height > 0 ? geometry.size.height : metrics.height,
     top: Number.isFinite(geometry.safeAreaInsets?.top) ? geometry.safeAreaInsets.top : metrics.top,
+    bottom: Number.isFinite(geometry.safeAreaInsets?.bottom) ? geometry.safeAreaInsets.bottom : metrics.bottom,
     textSize: typeof env.dynamicTypeSize === "string" ? env.dynamicTypeSize : metrics.textSize,
     contrast: env.colorSchemeContrast === "increased",
   }} />}</EnvironmentValuesReader>}</GeometryReader>;
-  return <ScrollView frame={{ maxWidth: "infinity", maxHeight: "infinity" }} navigationTitle={title} navigationBarTitleDisplayMode="inline" navigationBarVisibility={reference ? "hidden" : "automatic"} toolbar={toolbar} navigationDestination={destination} background={context.theme.background} foregroundStyle={context.theme.textPrimary}>
-    <VStack alignment="leading" spacing={reference ? 20 : spacing.section} frame={{ maxWidth: layout.columnMaximum }} padding={{ horizontal: pad, top: reference ? Math.max(0, 48 - metrics.top) : 16, bottom: 20 }} background={observer}>{render(context)}</VStack>
+  return { metrics, observer };
+}
+export function Page({ title, render, header, surface = false, destination, reference = false }: { reference?: boolean; surface?: boolean; title: string; render: (context: Context) => any; header?: (context: Context) => any; destination?: any }) {
+  const { metrics, observer } = usePageMetrics();
+  const pad = reference ? 24 : metrics.width < layout.narrowWidth ? spacing.narrowPage : metrics.width >= layout.regularWidth ? spacing.regularPage : spacing.page;
+  const context = { theme: colors(metrics.contrast), width: Math.max(1, Math.min(metrics.width, layout.columnMaximum) - pad * 2), large: metrics.textSize.startsWith("accessibility") || metrics.textSize === "xxxLarge" };
+  const background = surface ? context.theme.surface : context.theme.background;
+  const body = <ScrollView frame={{ maxWidth: "infinity", maxHeight: "infinity" }} navigationTitle={title} navigationBarTitleDisplayMode="inline" navigationBarVisibility={reference || header ? "hidden" : "automatic"} navigationDestination={destination} background={background} foregroundStyle={context.theme.textPrimary} overlay={header ? undefined : observer}>
+    <VStack key={`bf-page-content:${title}`} alignment="leading" spacing={reference ? 20 : spacing.section} frame={{ maxWidth: layout.columnMaximum }} padding={{ horizontal: pad, top: header ? 16 : reference ? Math.max(0, 48 - metrics.top) : 16, bottom: 20 }}>{render(context)}</VStack>
   </ScrollView>;
+  return header ? <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }} background={background} presentationBackground={background} foregroundStyle={context.theme.textPrimary} navigationBarVisibility="hidden" overlay={observer}><VStack frame={{ maxWidth: layout.columnMaximum }} padding={{ horizontal: pad }}>{header(context)}</VStack>{body}</VStack> : body;
+}
+export interface DetailControls { onClose: () => void; onBack?: () => void }
+export function DetailHeader({ title, controls, context }: { title: string; controls: DetailControls; context: Context }) {
+  return <HStack spacing={8} frame={{ minHeight: 44, maxWidth: "infinity" }}>
+    {controls.onBack && <Button action={controls.onBack} buttonStyle="plain" accessibilityLabel="返回上一项" frame={{ width: 44, minHeight: 44 }}><Image systemName="chevron.left" font={18} foregroundStyle={context.theme.accent} /></Button>}
+    <Text font="headline">{title}</Text><Spacer />
+    <Button action={controls.onClose} buttonStyle="plain" accessibilityLabel="关闭详情" frame={{ width: 44, minHeight: 44 }}><Image systemName="xmark" font={18} foregroundStyle={context.theme.textSecondary} /></Button>
+  </HStack>;
 }
 export function Card({ theme, children, inset = false }: { theme: Theme; children: any; inset?: boolean }) {
   return <VStack alignment="leading" spacing={spacing.grid} padding={spacing.card} frame={{ maxWidth: "infinity", alignment: "leading" }} background={{ style: inset ? theme.surfaceSecondary : theme.surface, shape: { type: "rect", cornerRadius: inset ? radius.inset : radius.card } }}>{children}</VStack>;
@@ -44,15 +58,15 @@ export function MetricGrid({ values, context, inset = false }: { values: Metric[
 }
 export function Row({ title, subtitle, theme, symbol = "chevron.right" }: { title: string; subtitle?: string; theme: Theme; symbol?: string }) {
   return <HStack spacing={12} frame={{ minHeight: 44, maxWidth: "infinity", alignment: "leading" }}>
-    <VStack alignment="leading" spacing={4}><Text font="headline">{title}</Text>{subtitle && <Caption theme={theme}>{subtitle}</Caption>}</VStack><Spacer /><Image systemName={symbol} foregroundStyle={theme.textSecondary} />
+    <VStack alignment="leading" spacing={4}><Text font="headline">{title}</Text>{!!subtitle && <Caption theme={theme}>{subtitle}</Caption>}</VStack><Spacer /><Image systemName={symbol} foregroundStyle={theme.textSecondary} />
   </HStack>;
 }
 export function Notice({ title, detail, theme, action, error = false }: { title: string; detail?: string; theme: Theme; action?: () => void; error?: boolean }) {
   return <VStack alignment="leading" spacing={8} padding={16} frame={{ maxWidth: "infinity", alignment: "leading" }} background={{ style: error ? theme.errorSurface : theme.warningSurface, shape: { type: "rect", cornerRadius: 16 } }}>
-    <Text font="headline" foregroundStyle={error ? theme.error : theme.warning}>{title}</Text>{detail && <Text font="subheadline" foregroundStyle={error ? theme.error : theme.warning}>{detail}</Text>}{action && <Button title="重试" action={action} buttonStyle="bordered" frame={{ minHeight: 44 }} />}
+    <Text font="headline" foregroundStyle={error ? theme.error : theme.warning}>{title}</Text>{!!detail && <Text font="subheadline" foregroundStyle={error ? theme.error : theme.warning}>{detail}</Text>}{action && <Button title="重试" action={action} buttonStyle="bordered" frame={{ minHeight: 44 }} />}
   </VStack>;
 }
-export function Empty({ title, detail, theme }: { title: string; detail?: string; theme: Theme }) { return <Card theme={theme}><Image systemName="tray" foregroundStyle={theme.textSecondary} /><Text font="headline">{title}</Text>{detail && <Caption theme={theme}>{detail}</Caption>}</Card>; }
+export function Empty({ title, detail, theme }: { title: string; detail?: string; theme: Theme }) { return <Card theme={theme}><Image systemName="tray" foregroundStyle={theme.textSecondary} /><Text font="headline">{title}</Text>{!!detail && <Caption theme={theme}>{detail}</Caption>}</Card>; }
 
 /** Figma 3:25: 18pt inset, 24pt corners and a one-point outline. */
 export function ReferenceCard({ theme, children }: { theme: Theme; children: any }) {

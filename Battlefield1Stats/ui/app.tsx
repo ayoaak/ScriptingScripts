@@ -1,5 +1,5 @@
 import * as S from "scripting";
-import { Button, Navigation, NavigationLink, NavigationStack, HStack, Image, Spacer, Tab, TabView, Text, TextField, useEffect, useObservable, useState, VStack } from "scripting";
+import { Button, Navigation, NavigationStack, HStack, Image, Spacer, Tab, TabView, Text, TextField, useEffect, useObservable, useState, VStack } from "scripting";
 import { dateTime, decimal, Game, gameName, integer, profile, Query, ratios } from "../core/domain";
 import { Session } from "../core/session";
 import { Caption, Card, Empty, Heading, MetricGrid, Notice, Page, Row, OverviewTile, ReferenceCard, ReferenceGrid, ReferenceHeader } from "./components";
@@ -18,7 +18,7 @@ export function HomePage({ session }: { session: Session }) {
   const cached = last ? session.db.caches[last.key] : undefined;
   const stats = cached ? profile(cached).stats : undefined;
   const [history, setHistory] = useState(false), [overview, setOverview] = useState(false);
-  return <Page title="Battlefield Intel" reference destination={{ isPresented: destination !== null || history || overview, onChanged: (show: boolean) => { if (!show) { setDestination(null); setHistory(false); setOverview(false); } }, content: destination ? <PlayerPage session={session} query={destination} /> : overview ? <OnlinePage session={session} game={game} /> : <MinePage session={session} /> }} render={context => <S.Group>
+  return <Page title="Battlefield Intel" reference destination={{ isPresented: destination !== null || history || overview, onChanged: (show: boolean) => { if (!show) { setDestination(null); setHistory(false); setOverview(false); } }, content: destination ? <PlayerPage session={session} query={destination} /> : overview ? <OnlinePage session={session} game={game} /> : history ? <MinePage session={session} /> : <Text children="" /> }} render={context => <S.Group>
     <VStack alignment="leading" spacing={10}>
       <Button action={dismiss} buttonStyle="plain" accessibilityLabel="关闭脚本"><Text font={18} foregroundStyle={context.theme.accent}>◉</Text></Button>
       <Text font={context.large ? "largeTitle" : 30} fontWeight="bold">Battlefield Intel</Text>
@@ -31,7 +31,7 @@ export function HomePage({ session }: { session: Session }) {
       <Image systemName="magnifyingglass" font={16} foregroundStyle={context.theme.accent} />
       <TextField title="搜索玩家 ID 或 EA ID" prompt="搜索玩家 ID 或 EA ID" value={name} onChanged={setName} textInputAutocapitalization="never" autocorrectionDisabled onSubmit={() => open({ name, game, platform: "pc" })} font={14} />
     </HStack>
-    {inputError && <Text foregroundStyle={context.theme.error}>{inputError}</Text>}
+    {!!inputError && <Text foregroundStyle={context.theme.error}>{inputError}</Text>}
     {last && last.query.game === game && <Button action={() => open(last.query)} buttonStyle="plain"><ReferenceCard theme={context.theme}>
       <Text font={11} fontWeight="bold" foregroundStyle={context.theme.accent}>{game === "bf1" ? "BATTLEFIELD 1" : "BATTLEFIELD V"}</Text>
       <Text font={22} fontWeight="bold">{last.name}</Text>
@@ -46,7 +46,7 @@ export function HomePage({ session }: { session: Session }) {
       <OverviewTile label="在线玩家" value={integer(online.data?.soldiers)} footnote="↗  PC · 当前在线" context={context} />
       <OverviewTile label="服务器" value={integer(online.data?.servers)} footnote="PC · GameTools" context={context} />
     </HStack>}</S.Group></VStack>
-    {online.error && <Notice title="在线数据暂不可用" detail={online.error} theme={context.theme} action={() => { void session.refreshOnline(game, true); }} />}
+    {!!online.error && <Notice title="在线数据暂不可用" detail={online.error} theme={context.theme} action={() => { void session.refreshOnline(game, true); }} />}
     <HStack><Text font={19} fontWeight="bold">最近查询</Text><Spacer /><Button title="查看全部" action={() => setHistory(true)} buttonStyle="plain" font={12} foregroundStyle={context.theme.accent} /></HStack>
     {!recent.length && <Empty title="还没有查询记录" theme={context.theme} />}
     {recent.slice(0, 1).map(player => <Button key={player.key} action={() => open(player.query)} buttonStyle="plain"><ReferenceCard theme={context.theme}>
@@ -54,28 +54,29 @@ export function HomePage({ session }: { session: Session }) {
       <Text font={12} foregroundStyle={context.theme.textSecondary}>{`${player.query.game.toUpperCase()}  ·  PC  ·  最近查看`}</Text>
       <Text font={12} fontWeight="bold" foregroundStyle={context.theme.accent}>查看玩家档案  ↗</Text>
     </ReferenceCard></Button>)}
-    {session.storageError && <Notice title={session.storageError} theme={context.theme} action={() => session.retrySave()} />}
+    {!!session.storageError && <Notice title={session.storageError} theme={context.theme} action={() => session.retrySave()} />}
   </S.Group>} />;
 }
 
 export function MinePage({ session }: { session: Session }) {
   useSession(session);
-  return <Page title="我的" render={context => <S.Group>
+  const [destination, setDestination] = useState<Query | null>(null);
+  return <Page title="我的" destination={{ isPresented: destination !== null, onChanged: (show: boolean) => { if (!show) setDestination(null); }, content: destination ? <PlayerPage session={session} query={destination} /> : <Text children="" /> }} render={context => <S.Group>
     <VStack alignment="leading" spacing={12}><Heading title="收藏玩家" theme={context.theme} />
       {!session.db.favorites.length && <Empty title="还没有收藏的玩家" detail="查询玩家后可加入收藏" theme={context.theme} />}
-      {session.db.favorites.map(key => { const player = session.db.players[key]!; return <Card key={key} theme={context.theme}><NavigationLink destination={<PlayerPage session={session} query={player.query} />}><Row title={player.name} subtitle={`${gameName(player.query.game)} · PC`} theme={context.theme} /></NavigationLink><Button title="取消收藏" action={() => { session.favorite(key); }} buttonStyle="borderless" frame={{ minHeight: 44 }} /></Card>; })}
+      {session.db.favorites.map(key => { const player = session.db.players[key]!; return <Card key={key} theme={context.theme}><Button action={() => setDestination(player.query)} buttonStyle="plain"><Row title={player.name} subtitle={`${gameName(player.query.game)} · PC`} theme={context.theme} /></Button><Button title="取消收藏" action={() => { session.favorite(key); }} buttonStyle="borderless" frame={{ minHeight: 44 }} /></Card>; })}
     </VStack>
     <VStack alignment="leading" spacing={12}><Heading title="查询历史" theme={context.theme} />
       {!session.db.recent.length && <Empty title="暂无查询历史" theme={context.theme} />}
-      {session.db.recent.map(key => { const player = session.db.players[key]!; return <Card key={key} theme={context.theme}><NavigationLink destination={<PlayerPage session={session} query={player.query} />}><Row title={player.name} subtitle={`${gameName(player.query.game)} · PC`} theme={context.theme} /></NavigationLink><Button title="移除历史" action={() => session.removeRecent(key)} buttonStyle="borderless" frame={{ minHeight: 44 }} /></Card>; })}
+      {session.db.recent.map(key => { const player = session.db.players[key]!; return <Card key={key} theme={context.theme}><Button action={() => setDestination(player.query)} buttonStyle="plain"><Row title={player.name} subtitle={`${gameName(player.query.game)} · PC`} theme={context.theme} /></Button><Button title="移除历史" action={() => session.removeRecent(key)} buttonStyle="borderless" frame={{ minHeight: 44 }} /></Card>; })}
     </VStack>
-    {session.storageError && <Notice title={session.storageError} theme={context.theme} action={() => session.retrySave()} />}
+    {!!session.storageError && <Notice title={session.storageError} theme={context.theme} action={() => session.retrySave()} />}
   </S.Group>} />;
 }
 export function OnlinePage({ session, game }: { session: Session; game: Game }) {
   useSession(session);
   const data = session.online(game);
-  return <Page title="战场速览" reference render={context => <S.Group><ReferenceHeader title="战场速览" subtitle={`${game.toUpperCase()} · PC · GameTools`} context={context} /><ReferenceGrid context={context} values={[{ label: "在线玩家", value: integer(data.data?.soldiers) }, { label: "服务器", value: integer(data.data?.servers) }]} footnote="当前在线" />{data.data && <Caption theme={context.theme}>{`获取于 ${dateTime(data.data.fetchedAt)}`}</Caption>}{data.error && <Notice title="在线数据暂不可用" detail={data.error} theme={context.theme} />}<Button title="刷新" action={() => { void session.refreshOnline(game, true); }} disabled={data.loading} frame={{ minHeight: 44 }} /></S.Group>} />;
+  return <Page title="战场速览" reference render={context => <S.Group><ReferenceHeader title="战场速览" subtitle={`${game.toUpperCase()} · PC · GameTools`} context={context} /><ReferenceGrid context={context} values={[{ label: "在线玩家", value: integer(data.data?.soldiers) }, { label: "服务器", value: integer(data.data?.servers) }]} footnote="当前在线" />{data.data && <Caption theme={context.theme}>{`获取于 ${dateTime(data.data.fetchedAt)}`}</Caption>}{!!data.error && <Notice title="在线数据暂不可用" detail={data.error} theme={context.theme} />}<Button title="刷新" action={() => { void session.refreshOnline(game, true); }} disabled={data.loading} frame={{ minHeight: 44 }} /></S.Group>} />;
 }
 export function App({ session }: { session: Session }) {
   const selection = useObservable<string>("home");

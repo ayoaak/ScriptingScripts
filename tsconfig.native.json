@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "ESNext", "lib": ["ESNext"], "module": "CommonJS",
+    "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true,
+    "skipLibCheck": true, "esModuleInterop": true,
+    "jsx": "react", "jsxFactory": "createElement", "jsxFragmentFactory": "Fragment",
+    "paths": { "scripting": ["./.build/native-debug/dts/scripting.d.ts"] }
+  },
+  "include": ["Battlefield1Stats/**/*.ts", "Battlefield1Stats/**/*.tsx", ".build/native-debug/dts/*.d.ts"]
+}

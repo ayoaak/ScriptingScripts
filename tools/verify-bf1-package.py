@@ -20,7 +20,7 @@ with ZipFile(artifact) as archive:
         assert not name.startswith('/') and '..' not in Path(name).parts
         assert archive.read(name) == expected[name].read_bytes(), name
     meta = json.loads(archive.read('script.json'))
-    assert meta['name'] == '战地战绩查询' and meta['version'] == '0.5.2'
+    assert meta['name'] == '战地战绩查询' and meta['version'] == '0.5.3'
     icon = archive.read(meta['iconImage'])
     assert icon[:8] == b'\x89PNG\r\n\x1a\n'
     width, height = struct.unpack('>II', icon[16:24])

@@ -1,9 +1,9 @@
 import * as S from "scripting";
-import { Button, EnvironmentValuesReader, GeometryReader, HStack, Image, Spacer, Text, useState, VStack } from "scripting";
+import { Button, HStack, Image, Spacer, Text, useState, VStack } from "scripting";
 import { dateTime, integer } from "../core/domain";
 import { DetailAction, DetailHistory, detailLayout, detailMetrics, detailName, detailNavigate, DetailTarget, detailTitle, equipmentContext } from "../core/detail";
 import { topEquipment } from "../core/presentation";
-import { colors, Context } from "./components";
+import { colors, Context, usePageMetrics } from "./components";
 import { DetailGrid } from "./detail-grid";
 
 export function SummaryCard({ target, context, height, bottom = 22, onClose, onBack, onFull, onSelect }: {
@@ -35,21 +35,20 @@ export function SummaryCard({ target, context, height, bottom = 22, onClose, onB
 }
 
 /** One native modal owns the mask, card and complete-detail navigation. */
-export function DetailOverlay({ target, onClose, renderFull }: { target: DetailTarget; onClose: () => void; renderFull: (target: DetailTarget, onBack: (() => void) | undefined, onClose: () => void, onSelect: (target: DetailTarget) => void) => any }) {
-  const [history, setHistory] = useState<DetailHistory>([{ target, full: false }]);
+export function DetailOverlay({ target, onClose, renderFull, initialHistory }: { target: DetailTarget; initialHistory?: DetailHistory; onClose: () => void; renderFull: (target: DetailTarget, onBack: (() => void) | undefined, onClose: () => void, onSelect: (target: DetailTarget) => void) => any }) {
+  const [history, setHistory] = useState<DetailHistory>(initialHistory?.length ? initialHistory : [{ target, full: false }]);
   const change = (action: DetailAction) => setHistory(value => detailNavigate(value, action));
   const current = history[history.length - 1]!;
   const select = (value: DetailTarget) => change({ type: "select", target: value });
-  return <EnvironmentValuesReader keys={["colorSchemeContrast", "dynamicTypeSize"]}>{env => <GeometryReader presentationBackground="clear" ignoresSafeArea>{geometry => {
-    const plan = detailLayout(geometry.size.width, geometry.size.height, env.dynamicTypeSize);
+  const { metrics, observer } = usePageMetrics();
+    const plan = detailLayout(metrics.width, metrics.height, metrics.textSize);
     const back = history.length > 1 ? () => change({ type: "back" }) : undefined;
     if (current.full || plan.full) return renderFull(current.target, back, onClose, select);
-    const context = { theme: colors(env.colorSchemeContrast === "increased"), width: plan.width - 48, large: false };
+    const context = { theme: colors(metrics.contrast), width: plan.width - 48, large: false };
     const dismissArea = (width: number, height: number) => <Button action={onClose} buttonStyle="plain" accessibilityLabel="关闭详情"><VStack frame={{ width, height }} background="rgba(0, 0, 0, 0.001)"><Text> </Text></VStack></Button>;
-    const side = (geometry.size.width - plan.width) / 2;
-    return <VStack spacing={0} frame={{ width: geometry.size.width, height: geometry.size.height }} background="rgba(20, 36, 64, 0.28)">
-      {dismissArea(geometry.size.width, geometry.size.height - plan.height)}
-      <HStack spacing={0}>{side > 0 && dismissArea(side, plan.height)}<SummaryCard target={current.target} context={context} height={plan.height} bottom={Math.max(22, geometry.safeAreaInsets.bottom)} onClose={onClose} onBack={back} onFull={() => change({ type: "full" })} onSelect={select} />{side > 0 && dismissArea(side, plan.height)}</HStack>
+    const side = (metrics.width - plan.width) / 2;
+    return <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "bottom" }} background="rgba(20, 36, 64, 0.28)" presentationBackground="clear" ignoresSafeArea overlay={observer}>
+      {dismissArea(metrics.width, Math.max(0, metrics.height - plan.height))}
+      <HStack spacing={0}>{side > 0 && dismissArea(side, plan.height)}<SummaryCard target={current.target} context={context} height={plan.height} bottom={Math.max(34, metrics.bottom)} onClose={onClose} onBack={back} onFull={() => change({ type: "full" })} onSelect={select} />{side > 0 && dismissArea(side, plan.height)}</HStack>
     </VStack>;
-  }}</GeometryReader>}</EnvironmentValuesReader>;
 }

@@ -1,26 +1,27 @@
 import * as S from "scripting";
-import { Button, HStack, Image, Menu, NavigationStack, Picker, ProgressView, Spacer, Text, TextField, useEffect, useState, VStack } from "scripting";
+import { Button, HStack, Image, Menu, Navigation, Picker, ProgressView, Spacer, Text, TextField, useEffect, useState, VStack } from "scripting";
 import { Bundle, dateTime, decimal, duration, Equipment, gameName, integer, outcome, percent, profile, Query, ratios, Report, reports, selectEquipment } from "../core/domain";
 import { className, equipmentSubtitle, metrics, recent, sourceName, topEquipment } from "../core/presentation";
 import { bestClass, categoryName, equipmentList, EquipmentSort, reportList, ReportFilter, sumKnown, VehicleGroup } from "../core/browse";
 import { CorePage, InfoPage, Trend } from "./profile-pages";
-import { DetailTarget, detailMetrics, equipmentContext } from "../core/detail";
+import { DetailHistory, DetailTarget, detailMetrics, equipmentContext } from "../core/detail";
 import { DetailOverlay } from "./sheets";
 import { DetailGrid } from "./detail-grid";
 import { Session } from "../core/session";
-import { Caption, Card, Context, Empty, Heading, MetricGrid, Notice, Page, Pill, ReferenceCard, ReferenceGrid, ReferenceHeader, ReferenceHeading, ResponsiveRow, Row } from "./components";
+import { Caption, Card, Context, DetailControls, DetailHeader, Empty, Heading, MetricGrid, Notice, Page, Pill, ReferenceCard, ReferenceGrid, ReferenceHeader, ReferenceHeading, ResponsiveRow, Row } from "./components";
 import { useSession } from "./hooks";
 
-export function EquipmentPage({ item, game = "bf1", scope = "lifetime", toolbar }: { item: Equipment; game?: Query["game"]; scope?: "lifetime" | "report"; toolbar?: any }) {
+export function EquipmentPage({ item, game = "bf1", scope = "lifetime", controls }: { item: Equipment; game?: Query["game"]; scope?: "lifetime" | "report"; controls: DetailControls }) {
   const target: DetailTarget = { kind: "equipment", item, game, scope };
-  return <Page title={item.kind === "vehicle" ? "载具详情" : "武器详情"} toolbar={toolbar} render={context => <S.Group>
+  const title = item.kind === "vehicle" ? "载具详情" : "武器详情";
+  return <Page title={title} surface header={context => <DetailHeader title={title} controls={controls} context={context} />} render={context => <S.Group>
     <Card theme={context.theme}><Text font="title2" fontWeight="bold">{item.name}</Text><Caption theme={context.theme}>{equipmentContext(target)}</Caption></Card>
     <Heading title="详细数据" theme={context.theme} />
     <DetailGrid context={context} values={detailMetrics(target, true)} full />
   </S.Group>} />;
 }
-export function ReportPage({ report, playerName, game, toolbar, onSelect }: { report: Report; playerName: string; game: Query["game"]; toolbar?: any; onSelect?: (target: DetailTarget) => void }) {
-  return <Page title="对局详情" toolbar={toolbar} render={context => <S.Group>
+export function ReportPage({ report, playerName, game, controls, onSelect }: { report: Report; playerName: string; game: Query["game"]; controls: DetailControls; onSelect?: (target: DetailTarget) => void }) {
+  return <Page title="对局详情" surface header={context => <DetailHeader title="对局详情" controls={controls} context={context} />} render={context => <S.Group>
     <Card theme={context.theme}>
       <Caption theme={context.theme}>{`${playerName} · ${gameName(game)} · PC`}</Caption>
       <Text font="title2" fontWeight="bold">{`${report.mode} · ${report.map}`}</Text>
@@ -35,17 +36,27 @@ export function ReportPage({ report, playerName, game, toolbar, onSelect }: { re
   </S.Group>} />;
 }
 export function DetailLink({ target, children, onSelect }: { target: DetailTarget; children: any; onSelect?: (target: DetailTarget) => void }) {
-  const [show, setShow] = useState(false);
-  return <Button action={() => onSelect ? onSelect(target) : setShow(true)} buttonStyle="plain" accessibilityLabel={`查看${target.kind === "report" ? "对局" : target.scope === "report" ? "本场装备" : "装备"} ${target.kind === "report" ? target.report.map : target.item.name}`} fullScreenCover={onSelect ? undefined : {
-    isPresented: show, onChanged: setShow,
-    content: <DetailOverlay target={target} onClose={() => setShow(false)} renderFull={(value, onBack, onClose, select) => {
-      const toolbar = { topBarLeading: onBack ? <Button title="返回" systemImage="chevron.left" action={onBack} /> : undefined, topBarTrailing: <Button title="关闭" action={onClose} /> };
-      return <NavigationStack>{value.kind === "report" ? <ReportPage report={value.report} game={value.game} playerName={value.playerName} toolbar={toolbar} onSelect={select} /> : <EquipmentPage item={value.item} game={value.game} scope={value.scope} toolbar={toolbar} />}</NavigationStack>;
-    }} />,
-  }}>{children}</Button>;
+  return <Button action={() => onSelect ? onSelect(target) : presentDetail(target)} buttonStyle="plain" accessibilityLabel={`查看${target.kind === "report" ? "对局" : target.scope === "report" ? "本场装备" : "装备"} ${target.kind === "report" ? target.report.map : target.item.name}`}>{children}</Button>;
+}
+// Construct a single modal only after a tap. Inactive rows must never mount
+// detail navigation stacks, toolbars, effects or presentation preferences.
+let detailPresented = false;
+export async function presentDetail(target: DetailTarget) {
+  if (detailPresented) return;
+  detailPresented = true;
+  try {
+    await Navigation.present({ element: <PresentedDetail target={target} />, modalPresentationStyle: "overFullScreen" });
+  } finally { detailPresented = false; }
+}
+export function PresentedDetail({ target, initialHistory }: { target: DetailTarget; initialHistory?: DetailHistory }) {
+  const dismiss = Navigation.useDismiss();
+  return <DetailOverlay target={target} initialHistory={initialHistory} onClose={dismiss} renderFull={(value, onBack, onClose, select) => {
+      const controls = { onBack, onClose };
+      return value.kind === "report" ? <ReportPage report={value.report} game={value.game} playerName={value.playerName} controls={controls} onSelect={select} /> : <EquipmentPage item={value.item} game={value.game} scope={value.scope} controls={controls} />;
+  }} />;
 }
 export function Select({ title, value, choices, onChanged, context }: { title: string; value: string; choices: { value: string; label: string }[]; onChanged: (value: string) => void; context: Context }) {
-  return <Picker title={title} label={<Text font={12} foregroundStyle={context.theme.accent}>{choices.find(c => c.value === value)?.label ?? title}</Text>} value={value} onChanged={onChanged} pickerStyle="menu">{choices.map(c => <Text key={c.value} tag={c.value}>{c.label}</Text>)}</Picker>;
+  return <Picker title={title} label={<Text font={12} lineLimit={1} foregroundStyle={context.theme.accent}>{choices.find(c => c.value === value)?.label ?? title}</Text>} value={value} onChanged={onChanged} pickerStyle="menu" fixedSize={{ horizontal: true, vertical: false }} frame={{ minWidth: title === "排序" ? 110 : 100, minHeight: 44 }}>{choices.map(c => <Text key={c.value} tag={c.value}>{c.label}</Text>)}</Picker>;
 }
 export function EquipmentCard({ item, context, rank, overview = false }: { item: Equipment; context: Context; rank?: number; overview?: boolean }) {
   const r = ratios(item.stats), vehicle = item.kind === "vehicle";
@@ -99,7 +110,7 @@ export function PlayerPage({ session, query }: { session: Session; query: Query 
   const [collection, setCollection] = useState<"weapons" | "vehicles" | "reports" | "core" | "info" | null>(null);
   const [equipment, setEquipment] = useState<"weapons" | "vehicles">("weapons"), [notice, setNotice] = useState<string | undefined>();
   const primary = bundle ? profile(bundle) : undefined;
-  return <Page title="玩家档案" reference destination={{ isPresented: collection !== null, onChanged: (show: boolean) => { if (!show) setCollection(null); }, content: bundle && collection ? collection === "core" ? <CorePage bundle={bundle} /> : collection === "info" ? <InfoPage bundle={bundle} /> : <CollectionPage key={collection} bundle={bundle} kind={collection} onRetry={() => { void session.retryIssues(query); }} /> : <Text /> }} render={context => <S.Group>
+  return <Page title="玩家档案" reference destination={{ isPresented: collection !== null, onChanged: (show: boolean) => { if (!show) setCollection(null); }, content: bundle && collection ? collection === "core" ? <CorePage bundle={bundle} /> : collection === "info" ? <InfoPage bundle={bundle} /> : <CollectionPage key={collection} bundle={bundle} kind={collection} onRetry={() => { void session.retryIssues(query); }} /> : <Text children="" /> }} render={context => <S.Group>
     <ReferenceHeader title="玩家档案" subtitle={`${query.game.toUpperCase()} · PC`} context={context} actions={<Menu label={<Image systemName="ellipsis" foregroundStyle={context.theme.accent} frame={{ width: 44, height: 44 }} />} accessibilityLabel="玩家操作">
       <Button title="刷新" systemImage="arrow.clockwise" action={() => { void session.query(query, true); }} disabled={view.loading} />
       {view.player && <Button title={session.db.favorites.includes(view.player.key) ? "取消收藏" : "收藏玩家"} systemImage={session.db.favorites.includes(view.player.key) ? "star.fill" : "star"} action={() => setNotice(session.favorite(view.player!.key))} />}
@@ -111,8 +122,8 @@ export function PlayerPage({ session, query }: { session: Session; query: Query 
       <ResponsiveRow context={context}><VStack alignment="leading" spacing={4}><Text font={23} fontWeight="bold">{integer(primary?.stats.kills)}</Text><Text font={11} foregroundStyle={context.theme.textSecondary}>累计击杀</Text></VStack><Spacer /><VStack alignment="leading" spacing={4}><Text font={23} fontWeight="bold">{primary?.stats.seconds === undefined ? "—" : `${decimal(primary.stats.seconds / 3600, 1)} h`}</Text><Text font={11} foregroundStyle={context.theme.textSecondary}>游戏时长</Text></VStack></ResponsiveRow>
     </ReferenceCard>
     {view.loading && <Card theme={context.theme}><ProgressView /><Text>{bundle ? "正在更新" : "正在查询"}</Text></Card>}
-    {view.error && <Notice title={bundle ? "更新失败，正在显示缓存" : view.error} detail={bundle ? view.error : "请检查玩家 ID、所选游戏或网络后重试"} theme={context.theme} error action={() => { void session.query(query, true); }} />}
-    {(notice || session.storageError) && <Notice title={notice ?? session.storageError!} theme={context.theme} action={session.storageError ? () => { session.retrySave(); setNotice(session.storageError); } : undefined} />}
+    {!!view.error && <Notice title={bundle ? "更新失败，正在显示缓存" : view.error} detail={bundle ? view.error : "请检查玩家 ID、所选游戏或网络后重试"} theme={context.theme} error action={() => { void session.query(query, true); }} />}
+    {!!(notice || session.storageError) && <Notice title={notice ?? session.storageError!} theme={context.theme} action={session.storageError ? () => { session.retrySave(); setNotice(session.storageError); } : undefined} />}
     {bundle && primary && <S.Group>
       {bundle.issues.length > 0 && <Notice title="部分数据暂不可用" detail={bundle.issues.map(issue => `${issue.source === "gametools" ? "GameTools" : "2788"}：${issue.message}`).join("\n")} theme={context.theme} action={() => { void session.retryIssues(query); }} />}
       <ReferenceHeading title="核心战绩" context={context} action={() => setCollection("core")} />
