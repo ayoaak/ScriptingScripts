@@ -13,14 +13,14 @@ import { useSession } from "./hooks";
 
 export function EquipmentPage({ item, game = "bf1", scope = "lifetime", toolbar }: { item: Equipment; game?: Query["game"]; scope?: "lifetime" | "report"; toolbar?: any }) {
   const target: DetailTarget = { kind: "equipment", item, game, scope };
-  return <Page title={item.kind === "vehicle" ? "载具详情" : "武器详情"} toolbar={toolbar}>{context => <S.Group>
+  return <Page title={item.kind === "vehicle" ? "载具详情" : "武器详情"} toolbar={toolbar} render={context => <S.Group>
     <Card theme={context.theme}><Text font="title2" fontWeight="bold">{item.name}</Text><Caption theme={context.theme}>{equipmentContext(target)}</Caption></Card>
     <Heading title="详细数据" theme={context.theme} />
     <DetailGrid context={context} values={detailMetrics(target, true)} full />
-  </S.Group>}</Page>;
+  </S.Group>} />;
 }
 export function ReportPage({ report, playerName, game, toolbar, onSelect }: { report: Report; playerName: string; game: Query["game"]; toolbar?: any; onSelect?: (target: DetailTarget) => void }) {
-  return <Page title="对局详情" toolbar={toolbar}>{context => <S.Group>
+  return <Page title="对局详情" toolbar={toolbar} render={context => <S.Group>
     <Card theme={context.theme}>
       <Caption theme={context.theme}>{`${playerName} · ${gameName(game)} · PC`}</Caption>
       <Text font="title2" fontWeight="bold">{`${report.mode} · ${report.map}`}</Text>
@@ -32,7 +32,7 @@ export function ReportPage({ report, playerName, game, toolbar, onSelect }: { re
       {!report.equipment.length && <Empty title="暂无单场装备记录" theme={context.theme} />}
       {topEquipment(report.equipment).map(item => <DetailLink key={item.id} target={{ kind: "equipment", item, game, scope: "report" }} onSelect={onSelect}><Card theme={context.theme}><Row title={item.name} subtitle={equipmentSubtitle(item)} theme={context.theme} /></Card></DetailLink>)}
     </VStack>
-  </S.Group>}</Page>;
+  </S.Group>} />;
 }
 export function DetailLink({ target, children, onSelect }: { target: DetailTarget; children: any; onSelect?: (target: DetailTarget) => void }) {
   const [show, setShow] = useState(false);
@@ -63,7 +63,7 @@ export function CollectionPage({ bundle, kind, onRetry }: { bundle: Bundle; kind
   const rounds = reports(bundle), list = kind === "reports" ? reportList(rounds, { ...filter, text: search }) : equipmentList(all, { text: search, category: category || undefined, vehicle, sort });
   const title = kind === "reports" ? "对局记录" : kind === "vehicles" ? "载具统计" : "武器统计", summary = recent(bundle);
   const choices = (items: string[], first: string) => [{ value: "", label: first }, ...[...new Set(items)].map(v => ({ value: v, label: v }))];
-  return <Page title={title} reference>{context => <S.Group>
+  return <Page title={title} reference render={context => <S.Group>
     <ReferenceHeader title={title} subtitle={`${profile(bundle).identity.name} · ${bundle.query.game.toUpperCase()} · PC`} context={context} />
     {failures.length > 0 && <Notice title={kind === "reports" ? bundle.sources["2788"] ? "更新失败，正在显示缓存" : "对局记录暂不可用" : "部分数据暂不可用"} detail={failures.map(i => i.message).join("\n")} theme={context.theme} action={onRetry} />}
     {kind === "vehicles" && <ResponsiveRow context={context} spacing={8}><Pill title="全部" selected={vehicle === "all"} context={context} action={() => setVehicle("all")} /><Spacer /><Pill title="坦克" selected={vehicle === "tank"} context={context} action={() => setVehicle("tank")} /><Spacer /><Pill title="飞机" selected={vehicle === "plane"} context={context} action={() => setVehicle("plane")} /><Spacer /><Pill title="其他" selected={vehicle === "other"} context={context} action={() => setVehicle("other")} /></ResponsiveRow>}
@@ -83,7 +83,7 @@ export function CollectionPage({ bundle, kind, onRetry }: { bundle: Bundle; kind
     {!list.length && !failures.length && <ReferenceCard theme={context.theme}><Text font="headline">{(kind === "reports" ? rounds.length : all.length) ? "没有符合条件的记录" : "暂无记录"}</Text><Button title="重置筛选" action={() => { setSearch(""); setCategory(""); setVehicle("all"); setSort("kills"); setFilter({}); }} buttonStyle="plain" foregroundStyle={context.theme.accent} /></ReferenceCard>}
     {list.slice(0, limit).map((item, index) => kind === "reports" ? <ReportLink key={item.id} report={item as Report} bundle={bundle} context={context} /> : <DetailLink key={item.id} target={{ kind: "equipment", item: item as Equipment, game: bundle.query.game, scope: "lifetime" }}><EquipmentCard item={item as Equipment} context={context} rank={kind === "weapons" ? index + 1 : undefined} /></DetailLink>)}
     {list.length > limit && <Button title={`显示更多（剩余 ${list.length - limit}）`} action={() => setLimit(n => n + 30)} frame={{ minHeight: 44 }} />}
-  </S.Group>}</Page>;
+  </S.Group>} />;
 }
 export function ReportLink({ report, bundle, context, overview = false }: { report: Report; bundle: Bundle; context: Context; overview?: boolean }) {
   return <DetailLink target={{ kind: "report", report, playerName: profile(bundle).identity.name, game: bundle.query.game }}><ReferenceCard theme={context.theme}>
@@ -99,7 +99,7 @@ export function PlayerPage({ session, query }: { session: Session; query: Query 
   const [collection, setCollection] = useState<"weapons" | "vehicles" | "reports" | "core" | "info" | null>(null);
   const [equipment, setEquipment] = useState<"weapons" | "vehicles">("weapons"), [notice, setNotice] = useState<string | undefined>();
   const primary = bundle ? profile(bundle) : undefined;
-  return <Page title="玩家档案" reference destination={{ isPresented: collection !== null, onChanged: (show: boolean) => { if (!show) setCollection(null); }, content: bundle && collection ? collection === "core" ? <CorePage bundle={bundle} /> : collection === "info" ? <InfoPage bundle={bundle} /> : <CollectionPage key={collection} bundle={bundle} kind={collection} onRetry={() => { void session.retryIssues(query); }} /> : <Text /> }}>{context => <S.Group>
+  return <Page title="玩家档案" reference destination={{ isPresented: collection !== null, onChanged: (show: boolean) => { if (!show) setCollection(null); }, content: bundle && collection ? collection === "core" ? <CorePage bundle={bundle} /> : collection === "info" ? <InfoPage bundle={bundle} /> : <CollectionPage key={collection} bundle={bundle} kind={collection} onRetry={() => { void session.retryIssues(query); }} /> : <Text /> }} render={context => <S.Group>
     <ReferenceHeader title="玩家档案" subtitle={`${query.game.toUpperCase()} · PC`} context={context} actions={<Menu label={<Image systemName="ellipsis" foregroundStyle={context.theme.accent} frame={{ width: 44, height: 44 }} />} accessibilityLabel="玩家操作">
       <Button title="刷新" systemImage="arrow.clockwise" action={() => { void session.query(query, true); }} disabled={view.loading} />
       {view.player && <Button title={session.db.favorites.includes(view.player.key) ? "取消收藏" : "收藏玩家"} systemImage={session.db.favorites.includes(view.player.key) ? "star.fill" : "star"} action={() => setNotice(session.favorite(view.player!.key))} />}
@@ -126,5 +126,5 @@ export function PlayerPage({ session, query }: { session: Session; query: Query 
       {!reports(bundle).length && <Empty title={bundle.sources["2788"] ? "暂无对局记录" : "对局记录暂不可用"} theme={context.theme} />}
       {reports(bundle).slice(0, 5).map(report => <ReportLink key={report.id} report={report} bundle={bundle} context={context} overview />)}
     </S.Group>}
-  </S.Group>}</Page>;
+  </S.Group>} />;
 }

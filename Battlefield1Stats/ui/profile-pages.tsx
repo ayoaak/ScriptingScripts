@@ -35,7 +35,7 @@ export function CorePage({ bundle }: { bundle: Bundle }) {
   const [all, setAll] = useState(false), [mode, setMode] = useState("summary");
   const score = [{ label: "小队得分", value: s.squadScore }, { label: "奖励得分", value: s.awardScore }, { label: "额外得分", value: s.bonusScore }];
   const max = Math.max(1, ...score.map(x => x.value ?? 0));
-  return <Page title="核心战绩" reference>{context => <S.Group>
+  return <Page title="核心战绩" reference render={context => <S.Group>
     <ReferenceHeader title="核心战绩" subtitle={sub(bundle)} context={context} />
     <ReferenceCard theme={context.theme}><Caption theme={context.theme}>玩家总体表现</Caption><ResponsiveRow context={context}><VStack alignment="leading" spacing={3}><Text font={39} fontWeight="bold">{decimal(r.kd)}</Text><Caption theme={context.theme}>击杀 / 死亡比</Caption></VStack><Spacer /><VStack alignment="leading" spacing={3}><Text font={27} fontWeight="bold" foregroundStyle={context.theme.accent}>{percent(r.winRate)}</Text><Caption theme={context.theme}>胜率</Caption></VStack></ResponsiveRow><Text font={10} foregroundStyle={context.theme.textSecondary}>{`${sourceName(bundle)} · ${dateTime(p.fetchedAt)}`}</Text></ReferenceCard>
     <ReferenceHeading title="核心指标" context={context} trailing={<Button title={all ? "收起" : "全部"} action={() => setAll(!all)} buttonStyle="plain" font={12} foregroundStyle={context.theme.accent} />} />
@@ -49,12 +49,12 @@ export function CorePage({ bundle }: { bundle: Bundle }) {
     <ProgressSection bundle={bundle} context={context} name="Dog tags" title="狗牌" />
     <ProgressSection bundle={bundle} context={context} name="Weapons" title="武器解锁" />
     <ProgressSection bundle={bundle} context={context} name="Medals" title="勋章任务" />
-  </S.Group>}</Page>;
+  </S.Group>} />;
 }
 export function InfoPage({ bundle }: { bundle: Bundle }) {
   const p = profile(bundle), secondary = bundle.sources["2788"], names = secondary?.formerNameHistory ?? secondary?.formerNames.map(name => ({ name, time: undefined })) ?? [];
   const platoons = p.platoons?.length ? p.platoons : secondary?.platoons ?? [];
-  return <Page title="玩家资料" reference>{context => <S.Group>
+  return <Page title="玩家资料" reference render={context => <S.Group>
     <ReferenceHeader title="玩家资料" subtitle={sub(bundle)} context={context} />
     <ReferenceCard theme={context.theme}><Text font="title2" fontWeight="bold">{p.identity.name}</Text><Caption theme={context.theme}>{`Persona ID：${p.identity.personaId ?? "—"}`}</Caption><Caption theme={context.theme}>{`User ID：${p.identity.userId ?? "—"}`}</Caption>{Object.values(bundle.sources).map(s => s && <Caption key={s.source} theme={context.theme}>{`${s.source === "gametools" ? "GameTools" : "2788"} · ${dateTime(s.fetchedAt)}`}</Caption>)}</ReferenceCard>
     <ReferenceHeading title="曾用名" context={context} />
@@ -63,5 +63,5 @@ export function InfoPage({ bundle }: { bundle: Bundle }) {
     <ReferenceCard theme={context.theme}>{!platoons.length && <Caption theme={context.theme}>战队资料暂未提供</Caption>}{platoons.map((p, i) => <Text key={i} font="headline">{`${p.tag ? `[${p.tag}] ` : ""}${p.name}`}</Text>)}</ReferenceCard>
     <ReferenceHeading title="反作弊" context={context} />
     <ReferenceCard theme={context.theme}><Caption theme={context.theme}>BFEAC：状态暂未提供</Caption><Caption theme={context.theme}>BFBAN：状态暂未提供</Caption></ReferenceCard>
-  </S.Group>}</Page>;
+  </S.Group>} />;
 }

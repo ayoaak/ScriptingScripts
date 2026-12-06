@@ -7,9 +7,9 @@ const ts = require('typescript');
 
 // Exercise both tab bodies through the real App entry. This checks JS render
 // callbacks, not SwiftUI layout or the native bridge.
-function renderApp(env, geometry) {
+function renderApp(env, geometry, { deferReaders = false, arrayChildren = false } = {}) {
   const cache = new Map();
-  const jsx = (type, props, ...children) => ({ type, props: { ...props, children: children.length === 1 ? children[0] : children } });
+  const jsx = (type, props, ...children) => ({ type, props: { ...props, children: !arrayChildren && children.length === 1 ? children[0] : children } });
   const native = { __esModule: true, createElement: jsx,
     useState: value => [typeof value === 'function' ? value() : value, () => {}],
     useEffect: () => {}, useObservable: value => ({ value }), Navigation: { useDismiss: () => () => {} } };
@@ -30,9 +30,11 @@ function renderApp(env, geometry) {
     if (Array.isArray(node)) return node.flatMap(item => [render(item)]);
     const { type, props } = node;
     if (typeof type === 'function') return render(type(props));
-    if (type === 'EnvironmentValuesReader') return render(props.children(env));
-    if (type === 'GeometryReader') return render(props.children(geometry));
-    return { type, props, children: render(props.children) };
+    const builder = Array.isArray(props.children) ? props.children[0] : props.children;
+    if (type === 'EnvironmentValuesReader') return deferReaders ? null : render(builder(env));
+    if (type === 'GeometryReader') return deferReaders ? null : render(builder(geometry));
+    const background = props.background && props.background.type ? render(props.background) : null;
+    return { type, props, background, children: render(props.children) };
   }
   const { App } = load(path.resolve('Battlefield1Stats/ui/app.tsx'));
   const session = { db: { players: {}, caches: {}, recent: [], favorites: [] }, online: () => ({}) };
@@ -51,5 +53,10 @@ for (const [label, env, geometry] of [
   ['accessibility text size', { dynamicTypeSize: 'accessibility3' }, { size: { width: 320, height: 600 }, safeAreaInsets: { top: 0 } }],
 ]) test(`both tab bodies render with ${label}`, () => {
   const tree = renderApp(env, geometry), text = textContent(tree);
+  for (const content of ['Battlefield Intel', '战场速览', '最近查询', '收藏玩家', '查询历史']) assert.ok(text.includes(content), content);
+});
+test('both tab bodies exist before native measurement callbacks arrive', () => {
+  const tree = renderApp({}, {}, { deferReaders: true, arrayChildren: true });
+  const text = textContent(tree);
   for (const content of ['Battlefield Intel', '战场速览', '最近查询', '收藏玩家', '查询历史']) assert.ok(text.includes(content), content);
 });
