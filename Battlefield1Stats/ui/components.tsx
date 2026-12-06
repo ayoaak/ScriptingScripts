@@ -6,15 +6,20 @@ export const colors = (increased = false) => ({ ...palette, ...(increased ? incr
 export type Theme = ReturnType<typeof colors>;
 export interface Context { theme: Theme; width: number; large: boolean }
 export function Page({ title, children, toolbar, destination, reference = false }: { reference?: boolean; title: string; children: (context: Context) => any; toolbar?: any; destination?: any }) {
-  return <EnvironmentValuesReader keys={["colorSchemeContrast", "dynamicTypeSize"]}>{env =>
-    <GeometryReader>{geometry => {
-      const pad = reference ? 24 : geometry.size.width < layout.narrowWidth ? spacing.narrowPage : geometry.size.width >= layout.regularWidth ? spacing.regularPage : spacing.page;
-      const context = { theme: colors(env.colorSchemeContrast === "increased"), width: Math.min(geometry.size.width, layout.columnMaximum) - pad * 2, large: env.dynamicTypeSize.startsWith("accessibility") || env.dynamicTypeSize === "xxxLarge" };
-      return <ScrollView navigationTitle={title} navigationBarTitleDisplayMode="inline" navigationBarVisibility={reference ? "hidden" : "automatic"} toolbar={toolbar} navigationDestination={destination} background={context.theme.background} foregroundStyle={context.theme.textPrimary}>
-        <VStack alignment="leading" spacing={reference ? 20 : spacing.section} frame={{ maxWidth: layout.columnMaximum }} padding={{ horizontal: pad, top: reference ? Math.max(0, 48 - geometry.safeAreaInsets.top) : 16, bottom: 20 }}>{children(context)}</VStack>
+  return <GeometryReader frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>{geometry =>
+    <EnvironmentValuesReader keys={["colorSchemeContrast", "dynamicTypeSize"]}>{env => {
+      // Native environment/geometry can be incomplete during the first pass.
+      // Neither should prevent the entire tab body from being constructed.
+      const width = Number.isFinite(geometry.size?.width) && geometry.size.width > 0 ? geometry.size.width : 320;
+      const textSize = typeof env.dynamicTypeSize === "string" ? env.dynamicTypeSize : "large";
+      const topInset = Number.isFinite(geometry.safeAreaInsets?.top) ? geometry.safeAreaInsets.top : 0;
+      const pad = reference ? 24 : width < layout.narrowWidth ? spacing.narrowPage : width >= layout.regularWidth ? spacing.regularPage : spacing.page;
+      const context = { theme: colors(env.colorSchemeContrast === "increased"), width: Math.max(1, Math.min(width, layout.columnMaximum) - pad * 2), large: textSize.startsWith("accessibility") || textSize === "xxxLarge" };
+      return <ScrollView frame={{ maxWidth: "infinity", maxHeight: "infinity" }} navigationTitle={title} navigationBarTitleDisplayMode="inline" navigationBarVisibility={reference ? "hidden" : "automatic"} toolbar={toolbar} navigationDestination={destination} background={context.theme.background} foregroundStyle={context.theme.textPrimary}>
+        <VStack alignment="leading" spacing={reference ? 20 : spacing.section} frame={{ maxWidth: layout.columnMaximum }} padding={{ horizontal: pad, top: reference ? Math.max(0, 48 - topInset) : 16, bottom: 20 }}>{children(context)}</VStack>
       </ScrollView>;
-    }}</GeometryReader>
-  }</EnvironmentValuesReader>;
+    }}</EnvironmentValuesReader>
+  }</GeometryReader>;
 }
 export function Card({ theme, children, inset = false }: { theme: Theme; children: any; inset?: boolean }) {
   return <VStack alignment="leading" spacing={spacing.grid} padding={spacing.card} frame={{ maxWidth: "infinity", alignment: "leading" }} background={{ style: inset ? theme.surfaceSecondary : theme.surface, shape: { type: "rect", cornerRadius: inset ? radius.inset : radius.card } }}>{children}</VStack>;
